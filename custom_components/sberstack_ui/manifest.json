@@ -1,0 +1,10 @@
+{
+  "domain": "sberstack_ui",
+  "name": "SberStack UI",
+  "codeowners": ["@dzerik"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "integration_type": "service",
+  "single_config_entry": true,
+  "version": "0.5.0"
+}

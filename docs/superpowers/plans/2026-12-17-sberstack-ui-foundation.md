@@ -6,7 +6,7 @@
 
 **Architecture** — маленькие элементы Lit не знают об интеграциях. Чистая функция строит модель разделов. Панель получает права и маршруты из HA, сервер сообщает только о загрузке музыкальных интеграций. Все изменения ограничены этим репозиторием.
 
-**Tech Stack** — локальный Lit 3.3.1, JavaScript ES modules, Python 3.14, pytest, Node 22, Chromium через Playwright. Контрольное окружение HA 2026.10.4 из соседнего `ha-zvuk`. Это проверочная версия, нижнюю границу поддержки пока не устанавливаем.
+**Tech Stack** — локальный Lit 3.2.1, JavaScript ES modules, Python 3.14, pytest, Node 22, Chromium через Playwright. Контрольное окружение HA 2026.10.4 из соседнего `ha-zvuk`. Это проверочная версия, нижнюю границу поддержки пока не устанавливаем.
 
 **Spec** — [утверждённая архитектура](../specs/2026-12-17-sberstack-ui-design.md) и [контракт компонентов](../../ui-kit.md).
 
@@ -51,13 +51,13 @@
 
 **Интерфейсы** — модуль `ui.js` экспортирует `LitElement`, `html`, `css`, `base`, `define(tag, ctor)`. Регистрирует `sberstack-search`, `sberstack-state` и `sberstack-nav` с входами из контракта компонентов.
 
-- [ ] **1.1.** Создать браузерную проверку. Поставить Playwright только в devDependencies. Игнорировать `node_modules/`, `.venv/`, `.pytest_cache/`, `.ruff_cache/`, `__pycache__/` и `*.pyc`.
+- [x] **1.1.** Создать браузерную проверку. Поставить Playwright только в devDependencies. Игнорировать `node_modules/`, `.venv/`, `.pytest_cache/`, `.ruff_cache/`, `__pycache__/` и `*.pyc`.
 
 ```sh
 mkdir -p tests examples custom_components/sberstack_ui/www/vendor
 printf '%s\n' '{"name":"ha-sberstack-ui","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.mjs"}}' > package.json
 npm install --save-dev --save-exact playwright@1.58.2
-npx playwright install chromium
+PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium
 ```
 
 ```js
@@ -113,7 +113,7 @@ test('independent controls and plain text', async t => {
 });
 ```
 
-- [ ] **1.2.** Создать `examples/gallery.html` по примеру. Выполнить `node --test tests/ui.test.mjs`. До регистрации элементов поиск роли `searchbox` должен завершиться ошибкой.
+- [x] **1.2.** Создать `examples/gallery.html` по примеру. Выполнить `node --test tests/ui.test.mjs`. До регистрации элементов поиск роли `searchbox` должен завершиться ошибкой.
 
 ```html
 <!doctype html>
@@ -133,7 +133,7 @@ document.querySelector('sberstack-nav').items = [{id:'music',label:'Музыка
 </script></html>
 ```
 
-- [ ] **1.3.** Скопировать файл Lit из проверенной поставки с сохранением уведомлений об авторстве. Проверить SHA-256. В чистом клоне готовый файл будет входить в репозиторий.
+- [x] **1.3.** Скопировать файл Lit из проверенной поставки с сохранением уведомлений об авторстве. Проверить SHA-256. В чистом клоне готовый файл будет входить в репозиторий.
 
 ```sh
 www=custom_components/sberstack_ui/www
@@ -141,7 +141,7 @@ cp ../MQTT-SberGate/custom_components/sber_mqtt_bridge/www/vendor/lit.js "$www/v
 echo "7b1b8012b002dc963e72b1e7baab2e8e4997c8a0a0803b0a3e02d3354817e01f  $www/vendor/lit.js" | sha256sum -c -
 ```
 
-- [ ] **1.4.** Добавить `www/ui.js`. Использовать встроенные элементы браузера для фокуса, поиска и переходов.
+- [x] **1.4.** Добавить `www/ui.js`. Использовать встроенные элементы браузера для фокуса, поиска и переходов.
 
 ```js
 const q = new URL(import.meta.url).search;
@@ -191,7 +191,7 @@ define('sberstack-nav', class extends LitElement {
 });
 ```
 
-- [ ] **1.5.** Проверить `node --test tests/ui.test.mjs`. Ожидается один зелёный тест. В `CHANGELOG.md` добавить версию 0.2.0 с описанием галереи и трёх элементов.
+- [x] **1.5.** Проверить `node --test tests/ui.test.mjs`. Ожидается один зелёный тест. В `CHANGELOG.md` добавить версию 0.2.0 с описанием галереи и трёх элементов.
 
 ```sh
 git add .gitignore package.json package-lock.json examples/gallery.html tests/browser.mjs tests/ui.test.mjs custom_components/sberstack_ui/www/{ui.js,vendor/lit.js} CHANGELOG.md
@@ -204,7 +204,7 @@ git commit -m "feat: добавить компоненты SberStack UI 0.2.0" -
 
 **Интерфейсы** — `sections({admin, music, panels})` возвращает массив идентификаторов разделов. `music` содержит только флаги `sboom_ha` и `zvuk`. `panels` — доступные пользователю маршруты HA. `selectPage(ids, path, saved)` возвращает один разрешённый идентификатор.
 
-- [ ] **2.1.** В `tests/model.test.mjs` проверить 16 наборов интеграций для двух ролей и переход по прямой ссылке. В тесте без прав специально оставлены административные маршруты.
+- [x] **2.1.** В `tests/model.test.mjs` проверить 16 наборов интеграций для двух ролей и переход по прямой ссылке. В тесте без прав специально оставлены административные маршруты.
 
 ```js
 import test from 'node:test';
@@ -234,8 +234,8 @@ test('route takes precedence, stale destinations disappear', () => {
 });
 ```
 
-- [ ] **2.2.** Выполнить `node --test tests/model.test.mjs` и подтвердить ошибку отсутствующего модуля `model.js`.
-- [ ] **2.3.** Создать `www/model.js`. Доступность панели назначения и роль проверяются независимо. Окончательный доступ к чужим командам проверяет владелец на сервере.
+- [x] **2.2.** Выполнить `node --test tests/model.test.mjs` и подтвердить ошибку отсутствующего модуля `model.js`.
+- [x] **2.3.** Создать `www/model.js`. Доступность панели назначения и роль проверяются независимо. Окончательный доступ к чужим командам проверяет владелец на сервере.
 
 ```js
 export function sections({admin, music = {}, panels = {}}) {
@@ -253,7 +253,7 @@ export function selectPage(ids, path = '', saved) {
 }
 ```
 
-- [ ] **2.4.** Выполнить `node --test tests/model.test.mjs`. Оба теста должны пройти. Добавить в `CHANGELOG.md` запись 0.3.0 про выбор видимых разделов.
+- [x] **2.4.** Выполнить `node --test tests/model.test.mjs`. Оба теста должны пройти. Добавить в `CHANGELOG.md` запись 0.3.0 про выбор видимых разделов.
 
 ```sh
 git add custom_components/sberstack_ui/www/model.js tests/model.test.mjs CHANGELOG.md
@@ -266,7 +266,7 @@ git commit -m "feat: выбрать доступные разделы SberStack 
 
 **Интерфейсы** — `sberstack-panel` принимает `hass`, `panel.config.music`, `route.path`, `narrow`. Использует `sections` и `selectPage` из задачи 2, а также все три элемента задачи 1. Внешние переходы фиксированы. Ссылку на `/sboom` показываем только при наличии соответствующего маршрута.
 
-- [ ] **3.1.** Проверить в `tests/panel.test.mjs` смену пользователя в том же DOM, клавиатуру, темы и размеры. Для роли пользователя нет ни вызовов WebSocket, ни административных переходов.
+- [x] **3.1.** Проверить в `tests/panel.test.mjs` смену пользователя в том же DOM, клавиатуру, темы и размеры. Для роли пользователя нет ни вызовов WebSocket, ни административных переходов.
 
 ```js
 import test from 'node:test';
@@ -306,8 +306,8 @@ test('panel respects user, layout and keyboard', async t => {
 });
 ```
 
-- [ ] **3.2.** Выполнить `node --test tests/panel.test.mjs`. Ожидается ошибка загрузки `panel.js`.
-- [ ] **3.3.** Добавить `www/panel.js`. Раздел музыкального сервиса явно сообщает границы текущей версии. Если браузер запретил хранилище, навигация доступна без запоминания страницы.
+- [x] **3.2.** Выполнить `node --test tests/panel.test.mjs`. Ожидается ошибка загрузки `panel.js`.
+- [x] **3.3.** Добавить `www/panel.js`. Раздел музыкального сервиса явно сообщает границы текущей версии. Если браузер запретил хранилище, навигация доступна без запоминания страницы.
 
 ```js
 const q = new URL(import.meta.url).search;
@@ -382,7 +382,7 @@ define('sberstack-panel', class extends LitElement {
 });
 ```
 
-- [ ] **3.4.** Выполнить `npm test`. Ожидаются четыре зелёных теста. Проверить галерею через `python3 -m http.server 8765 --bind 127.0.0.1` по адресу `/examples/gallery.html`. После проверки закрыть локальный сервер. Добавить в `CHANGELOG.md` версию 0.4.0 с описанием панели.
+- [x] **3.4.** Выполнить `npm test`. Ожидаются четыре зелёных теста. Проверить галерею через `python3 -m http.server 8765 --bind 127.0.0.1` по адресу `/examples/gallery.html`. После проверки закрыть локальный сервер. Добавить в `CHANGELOG.md` версию 0.4.0 с описанием панели.
 
 ```sh
 git add custom_components/sberstack_ui/www/panel.js tests/panel.test.mjs CHANGELOG.md
@@ -395,7 +395,7 @@ git commit -m "feat: собрать навигацию SberStack UI 0.4.0" -m "�
 
 **Интерфейсы** — HA вызывает `async_setup(hass, config)`, `async_setup_entry(hass, entry)` и `async_unload_entry(hass, entry)`. Они возвращают `bool`. Панель получает `config.music` с булевыми ключами `sboom_ha` и `zvuk`, а также `config.version`. Список маршрутов дома и моста приходит через HA с учётом пользователя. При отсутствии доступа не запрашиваем даже статусы закрытых модулей.
 
-- [ ] **4.1.** В `pyproject.toml` настроить изолированное тестирование. Проверить жизненный цикл в `tests/test_panel.py`. Использовать искусственные записи двух внешних доменов, чтобы тесты не загружали сетевые интеграции.
+- [x] **4.1.** В `pyproject.toml` настроить изолированное тестирование. Проверить жизненный цикл в `tests/test_panel.py`. Использовать искусственные записи двух внешних доменов, чтобы тесты не загружали сетевые интеграции.
 
 ```toml
 [dependency-groups]
@@ -461,7 +461,7 @@ async def test_foreign_route(hass):
     assert hass.data[frontend.DATA_PANELS]["sberstack"].sidebar_title == "Foreign"
 ```
 
-- [ ] **4.2.** Поднять отдельное окружение, выполнить тест. До создания интеграции ожидается ошибка импорта `DOMAIN`.
+- [x] **4.2.** Поднять отдельное окружение, выполнить тест. До создания интеграции ожидается ошибка импорта `DOMAIN`.
 
 ```sh
 uv venv --python 3.14
@@ -469,7 +469,7 @@ uv pip install --group dev
 .venv/bin/python -m pytest -q tests/test_panel.py
 ```
 
-- [ ] **4.3.** Создать манифест и одноразовую настройку через HA. Подключение подтверждается без ввода секретов.
+- [x] **4.3.** Создать манифест и одноразовую настройку через HA. Подключение подтверждается без ввода секретов.
 
 ```json
 {
@@ -509,7 +509,7 @@ class SberStackFlow(config_entries.ConfigFlow, domain=DOMAIN):
 {"config":{"step":{"user":{"title":"SberStack UI","description":"Добавить панель SberStack в Home Assistant?"}},"abort":{"already_configured":"SberStack UI уже настроен."}}}
 ```
 
-- [ ] **4.4.** В `__init__.py` один раз зарегистрировать путь к статике и передать версию в адрес модуля. Регистрировать панель на запись. Подписку снимать при выгрузке. Не изменять чужую регистрацию с тем же адресом.
+- [x] **4.4.** В `__init__.py` один раз зарегистрировать путь к статике и передать версию в адрес модуля. Регистрировать панель на запись. Подписку снимать при выгрузке. Не изменять чужую регистрацию с тем же адресом.
 
 ```python
 from pathlib import Path
@@ -579,8 +579,8 @@ async def async_unload_entry(hass, entry):
     return True
 ```
 
-- [ ] **4.5.** В README описать установку через копирование `custom_components/sberstack_ui` в каталог `custom_components` тестового HA, перезапуск, добавление SberStack UI в «Устройствах и службах» и отключение через ту же запись. Указать, что существующие карточки сохраняют своего поставщика. Обновить журнал для 0.5.0.
-- [ ] **4.6.** Выполнить полный набор. Ожидаются два теста Python, четыре теста Node и отсутствие ошибок линтера. В отдельном пустом тестовом экземпляре HA проверить пункт меню, кнопку открытия боковой панели на телефоне, прямые ссылки и отсутствие второго пункта при повторной загрузке. Проверить, что закрытие UI не меняет ни одной настройки провайдеров.
+- [x] **4.5.** В README описать установку через копирование `custom_components/sberstack_ui` в каталог `custom_components` тестового HA, перезапуск, добавление SberStack UI в «Устройствах и службах» и отключение через ту же запись. Указать, что существующие карточки сохраняют своего поставщика. Обновить журнал для 0.5.0.
+- [x] **4.6.** Выполнить полный набор. Ожидаются два теста Python, четыре теста Node и отсутствие ошибок линтера. В отдельном пустом тестовом экземпляре HA проверить пункт меню, кнопку открытия боковой панели на телефоне, прямые ссылки и отсутствие второго пункта при повторной загрузке. Проверить, что закрытие UI не меняет ни одной настройки провайдеров.
 
 ```sh
 .venv/bin/ruff format custom_components tests/test_panel.py
