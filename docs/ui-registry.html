@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Реестр компонентов · SberStack UI</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#f5f8f7, #101a1b);
+        --surface: light-dark(#fff, #192627);
+        --ink: light-dark(#162d2c, #e8f4f2);
+        --muted: light-dark(#496461, #aac2c1);
+        --accent: light-dark(#00674f, #6de1bf);
+        --line: light-dark(#dce5e2, #324847);
+        --tint: color-mix(in srgb, var(--accent) 10%, var(--surface));
+        --radius: 12px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.48 system-ui,
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+        min-width: 0;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 10px 12px;
+        min-height: 44px;
+        width: 100%;
+      }
+      button,
+      select,
+      summary {
+        cursor: pointer;
+      }
+      button:hover,
+      summary:hover {
+        color: var(--accent);
+      }
+      :focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+      header {
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+      }
+      .bar,
+      main {
+        max-width: 1280px;
+        margin: auto;
+        padding-inline: clamp(16px, 4vw, 48px);
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 68px;
+        font-size: 18px;
+        letter-spacing: -0.03em;
+      }
+      .bar svg {
+        color: #fff;
+        background: #00674f;
+        border-radius: 11px;
+        width: 36px;
+        padding: 7px;
+      }
+      .bar span {
+        font-size: 14px;
+        color: var(--muted);
+        margin-left: auto;
+        letter-spacing: normal;
+      }
+      h1 {
+        font-size: clamp(26px, 4vw, 38px);
+        letter-spacing: -0.045em;
+        line-height: 1.13;
+        margin: 34px 0 8px;
+      }
+      p {
+        margin: 0;
+      }
+      #stats,
+      #result,
+      small,
+      .info {
+        color: var(--muted);
+      }
+      #result {
+        font-size: 14px;
+        margin-bottom: 12px;
+      }
+      main {
+        padding-bottom: 60px;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 246px minmax(0, 1fr);
+        gap: clamp(16px, 3vw, 40px);
+        margin-top: 30px;
+      }
+      aside {
+        align-self: start;
+        position: sticky;
+        top: 15px;
+        display: grid;
+        gap: 14px;
+        min-width: 0;
+      }
+      label {
+        font-size: 14px;
+        font-weight: 550;
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+      }
+      label input,
+      label select {
+        font-weight: 400;
+      }
+      fieldset {
+        display: grid;
+        gap: 4px;
+        padding: 0;
+        margin: 6px 0;
+        border: none;
+        min-width: 0;
+      }
+      legend {
+        font-size: 14px;
+        color: var(--muted);
+        padding-bottom: 8px;
+      }
+      .option {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 11px 12px;
+        position: relative;
+        border-radius: var(--radius);
+        cursor: pointer;
+        font-size: 14px;
+        min-height: 44px;
+      }
+      .option input {
+        position: absolute;
+        opacity: 0;
+        width: 1px;
+        min-height: 0;
+      }
+      .option:has(:checked) {
+        background: var(--tint);
+        box-shadow: inset 3px 0 var(--accent);
+        color: var(--accent);
+        font-weight: 700;
+      }
+      .option:focus-within {
+        outline: 2px solid var(--accent);
+      }
+      .option:hover {
+        background: var(--tint);
+      }
+      .option span {
+        font-variant-numeric: tabular-nums;
+      }
+      article,
+      .note {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: clamp(16px, 2.4vw, 24px);
+        margin-bottom: 16px;
+        min-width: 0;
+      }
+      h2 {
+        font-size: 21px;
+        letter-spacing: -0.03em;
+        line-height: 1.24;
+        margin: 0;
+      }
+      article > div:first-child {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .badge {
+        color: var(--accent);
+        background: var(--tint);
+        font-size: 13px;
+        font-weight: 600;
+        padding: 5px 10px;
+        border-radius: 8px;
+      }
+      .frame {
+        color: light-dark(#315795, #a9c5ff);
+        background: color-mix(in srgb, currentColor 10%, var(--surface));
+      }
+      .domain {
+        color: var(--muted);
+        background: var(--bg);
+      }
+      article > p {
+        margin: 12px 0 16px;
+        max-width: 76ch;
+      }
+      article > small {
+        display: block;
+        font-size: 14px;
+        margin: 6px 0;
+      }
+      article > small b {
+        color: var(--ink);
+      }
+      details {
+        border-top: 1px solid var(--line);
+      }
+      summary {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 0;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary:after {
+        content: '＋';
+        margin-inline-start: auto;
+        color: var(--muted);
+      }
+      details[open] summary:after {
+        content: '−';
+        color: var(--accent);
+      }
+      summary span {
+        font-size: 14px;
+        width: 148px;
+        flex: none;
+        color: var(--muted);
+      }
+      code {
+        font:
+          13px/1.5 ui-monospace,
+          Consolas,
+          monospace;
+        color: var(--accent);
+        overflow-wrap: anywhere;
+      }
+      .info {
+        padding: 0 12px 14px;
+        font-size: 14px;
+        display: grid;
+        gap: 7px;
+      }
+      .info b {
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .note {
+        font-size: 14px;
+      }
+      .note p {
+        margin-block: 8px;
+      }
+      .note summary {
+        font-weight: 600;
+      }
+      @media (max-width: 780px) {
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+          margin-top: 20px;
+        }
+        aside {
+          position: static;
+          gap: 10px;
+        }
+        summary {
+          flex-wrap: wrap;
+          gap: 4px;
+        }
+        summary span {
+          width: 100%;
+        }
+        summary code {
+          max-width: 90%;
+        }
+        .bar span {
+          font-size: 12px;
+        }
+        fieldset {
+          gap: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5" /></svg
+        ><strong>SberStack UI</strong><span>Библиотека интерфейса</span>
+      </div>
+    </header>
+    <main>
+      <h1>Реестр компонентов</h1>
+      <p id="stats"></p>
+      <div class="layout">
+        <aside>
+          <label>Поиск<input type="search" placeholder="Например, toast" id="query" /></label>
+          <label
+            >Проект<select id="project" aria-label="Проект">
+              <option value="">Все проекты</option>
+            </select></label
+          >
+          <fieldset id="decisions"><legend>Что объединяем</legend></fieldset>
+          <button id="reset" type="button">Сбросить</button>
+        </aside>
+        <section aria-label="Компоненты">
+          <details class="note">
+            <summary>Единый стиль и навигация</summary>
+            <p>
+              Разделы открываются ссылками. Вложенные вкладки второго и третьего уровней располагаются
+              вертикально. На узком экране список переходит над содержимым и остаётся вертикальным. Одиночная
+              вкладка скрыта.
+            </p>
+            <p>
+              Стрелки вверх и вниз, Home и End перемещают фокус. Enter и пробел открывают выбранную вкладку.
+              Перемещение фокуса не выполняет команд.
+            </p>
+            <p>
+              У полей и кнопок общая высота от 44 пикселей. Темы, цвет текста, фокус, разделители и скругления
+              наследуются из UI Kit. Состояние различимо по тексту и форме, а не только по цвету.
+            </p>
+          </details>
+          <div role="status" id="result"></div>
+          <div id="list"></div>
+          <details class="note">
+            <summary>Файлы без собственных тегов</summary>
+            <p>
+              Здесь собраны также функции отрисовки, общие стили, модели и адаптеры. Они не входят в число
+              зарегистрированных компонентов.
+            </p>
+            <div id="modules"></div>
+          </details>
+          <p class="info">
+            Источники и совпадения определены по коду. Указаны явные вызовы в шаблонах и createElement.
+            Динамические обращения могут отсутствовать. Решения по объединению назначены вручную.
+          </p>
+        </section>
+      </div>
+    </main>
+    <script src="ui-registry.data.js"></script>
+    <script>
+      const { projects, groups, files } = window.sberstackRegistry;
+      const $ = (id) => document.getElementById(id);
+      function el(tag, text, cls) {
+        const node = document.createElement(tag);
+        if (text != null) node.textContent = text;
+        if (cls) node.className = cls;
+        return node;
+      }
+      const labels = {
+        all: 'Все группы',
+        share: 'Общий компонент',
+        frame: 'Общее оформление',
+        domain: 'Внутри модуля',
+        kit: 'Уже в UI Kit',
+      };
+      const names = Object.fromEntries(projects.map((p) => [p.id, p.name]));
+      const tags = new Map(files.flatMap((f) => f.tags.map((t) => [t.name, { file: f, line: t.line }])));
+      $('stats').textContent =
+        'Тегов — ' + tags.size + ' · Групп — ' + groups.length + ' · Файлов JavaScript — ' + files.length;
+      for (const { id, name } of projects) {
+        const count = files.filter((f) => f.project === id).flatMap((f) => f.tags).length;
+        $('project').add(new Option(name + ' · ' + count, id));
+      }
+      for (const [id, title] of Object.entries(labels)) {
+        const node = el('label', null, 'option');
+        const radio = el('input');
+        radio.type = 'radio';
+        radio.name = 'decision';
+        radio.value = id;
+        radio.checked = id === 'all';
+        node.append(radio, title, el('span', groups.filter((g) => id === 'all' || g.strategy === id).length));
+        $('decisions').append(node);
+      }
+      function row(name) {
+        const { file: f, line } = tags.get(name);
+        const d = el('details');
+        d.dataset.tag = name;
+        const summary = el('summary');
+        summary.append(el('span', names[f.project]), el('code', name));
+        d.append(summary);
+        const info = el('div', null, 'info');
+        d.append(info);
+        info.append(el('code', f.file + ':' + line));
+        const refs = files
+          .filter((x) => x.uses.includes(name))
+          .map((x) => names[x.project] + ' / ' + x.file.split('/').at(-1));
+        const all = [
+          ['Где используется', refs],
+          ['Элементы управления в файле', f.controls],
+          ['Переменные CSS в файле', f.tokens],
+        ];
+        for (const [label, values] of all) {
+          if (!values.length) continue;
+          const block = el('div');
+          block.append(el('b', label), el('p', values.join(' · ')));
+          info.append(block);
+        }
+        if (!refs.length)
+          info.append(el('p', 'Явных ссылок не найдено. Проверьте динамическую регистрацию и Lovelace.'));
+        return d;
+      }
+      function render() {
+        const project = $('project').value,
+          q = $('query').value.toLowerCase().trim();
+        const strategy = document.querySelector('input:checked').value;
+        let count = 0,
+          n = 0;
+        const list = $('list');
+        list.replaceChildren();
+        for (const group of groups) {
+          if (strategy !== 'all' && group.strategy !== strategy) continue;
+          const items = group.tags.filter((name) => {
+            const { file: f } = tags.get(name);
+            const terms = [
+              name,
+              names[f.project],
+              f.file,
+              group.title,
+              group.target,
+              ...f.tokens,
+              ...f.controls,
+            ];
+            return (!project || project === f.project) && terms.join(' ').toLowerCase().includes(q);
+          });
+          if (!items.length) continue;
+          count += items.length;
+          n++;
+          const a = el('article');
+          const head = el('div');
+          head.append(el('h2', group.title), el('span', labels[group.strategy], 'badge ' + group.strategy));
+          const target = el('small');
+          target.append('Назначение · ', el('b', group.target));
+          a.append(head, target, el('p', group.rule), ...items.map(row));
+          list.append(a);
+        }
+        $('result').textContent = count
+          ? 'Найдено тегов — ' + count + ' из ' + tags.size + ' · Групп — ' + n
+          : project === 'zvuk'
+            ? 'У Zvuk пока нет собственных элементов. Музыкальные экраны находятся в SBoom и SberStack UI.'
+            : 'По этому запросу компонентов нет.';
+        $('modules').replaceChildren(
+          ...files
+            .filter((f) => !f.tags.length && (!project || f.project === project))
+            .map((f) => el('p', names[f.project] + ' · ' + f.file)),
+        );
+      }
+      $('query').oninput = render;
+      $('project').onchange = render;
+      $('decisions').onchange = render;
+      $('reset').onclick = () => {
+        $('query').value = '';
+        $('project').value = '';
+        document.querySelector('[value="all"]').checked = true;
+        render();
+      };
+      render();
+    </script>
+  </body>
+</html>
