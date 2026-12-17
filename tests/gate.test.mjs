@@ -295,9 +295,9 @@ test('На телефоне шесть команд помещаются в дв
   });
   for (const width of [320, 360, 480, 1366]) {
     await page.setViewportSize({ width, height: 800 });
-    const commands = await page.locator('sberstack-gate-toolbar button').evaluateAll((buttons) =>
-      buttons.map((b) => b.getBoundingClientRect().top),
-    );
+    const commands = await page
+      .locator('sberstack-gate-toolbar button')
+      .evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().top));
     assert.equal(commands.length, 6);
     assert.equal(new Set(commands).size, width < 500 ? 2 : 1);
     const row = page.locator('sberstack-gate-entity-row');
@@ -312,4 +312,30 @@ test('На телефоне шесть команд помещаются в дв
     if (width < 500) assert.ok(await row.evaluate((el) => el.scrollWidth <= el.clientWidth));
     else assert.ok((await row.boundingBox()).height <= 50);
   }
+});
+
+test('Две команды одному получателю за секунду не подменяют открытое подтверждение', async (t) => {
+  const page = await gate(t, { screen: 'diagnostics', width: 1250 });
+  await page.evaluate(() => {
+    window.log = [
+      {
+        time: 100.1,
+        direction: 'in',
+        topic: 'down/commands',
+        payload: JSON.stringify({ devices: { 'light.bedroom': { note: 'x'.repeat(200), value: 1 } } }),
+      },
+    ];
+  });
+  await tab(page, 'Повтор и вброс').click();
+  await button(page, 'Повторить').click();
+  await page.getByRole('dialog').waitFor();
+  await page.locator('sberstack-gate-replay').evaluate((replay) => {
+    const m = window.log[0];
+    replay._messages = [m, { ...m, time: 100.2, payload: m.payload.replace('1', '2') }];
+  });
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.ok(!(await calls(page)).includes('replay_message'));
+  await button(page, 'Повторить').first().click();
+  await button(page, 'Подтвердить').click();
+  assert.equal((await calls(page)).filter((c) => c === 'replay_message').length, 1);
 });

@@ -1,6 +1,7 @@
 const q = new URL(import.meta.url).search;
+const { outputMemory, rememberOutput } = await import('./outputs.js' + q);
 const { html, css, base, controls, define, LitElement, nothing } = await import('./ui.js' + q);
-const { kinds, title, issue, validate } = await import('./card-config.js' + q);
+const { kinds, title, issue, validate, availablePlayer } = await import('./card-config.js' + q);
 await import('./card-editor.js' + q);
 
 class StackCard extends LitElement {
@@ -18,7 +19,7 @@ class StackCard extends LitElement {
       ha-card {
         display: block;
         background: var(--_surface);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         overflow: hidden;
       }
       .body {
@@ -63,10 +64,12 @@ class StackCard extends LitElement {
     const kind = this.constructor.kind;
     const choose = kind === 'player' && !config.entity && !this.inPanel;
     if (this.owner !== hass.user?.id) {
-      this.selected = null;
+      this.selected = choose ? outputMemory(hass).selected : null;
       this.owner = hass.user?.id;
     }
-    const data = choose ? { ...config, entity: this.selected } : config;
+    const data = choose
+      ? { ...config, entity: availablePlayer(hass, this.selected) ? this.selected : '' }
+      : config;
     const message = issue(hass, kind, data);
     return html`<ha-card
       ><div class=${'body ' + kind}>
@@ -86,7 +89,9 @@ class StackCard extends LitElement {
     if (stage)
       return html`<sberstack-stage
         .selectable=${choose}
-        @output-changed=${(e) => (this.selected = e.detail)}
+        @output-changed=${(e) => {
+          if (choose) this.selected = rememberOutput(this.hass, e.detail).selected;
+        }}
         .hass=${this.hass}
         .mode=${kind}
         .entity=${data.entity}

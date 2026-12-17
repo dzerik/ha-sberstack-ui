@@ -227,12 +227,12 @@ class SberHomeReplayView extends Localized(LitElement) {
   static get styles() {
     return [mobileBase, panelBase, monitorStyles, css`
 
-      dialog { background:var(--_surface); color:inherit; border:1px solid var(--_line); border-radius: 0; max-width:min(90vw,540px); }
+      dialog { background:var(--_surface); color:inherit; border:1px solid var(--_line); border-radius: var(--ss-radius, 4px); max-width:min(90vw,540px); }
       h4 { margin: 12px 0 6px; font-size: 0.9em; color: var(--primary-text-color); }
 
       .status {
         padding: 6px 10px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         margin-bottom: 10px;
         font-size: 0.85em;
         font-family: monospace;
@@ -250,7 +250,7 @@ class SberHomeReplayView extends Localized(LitElement) {
         background: var(--primary-background-color);
         color: var(--primary-text-color);
         border: 1px solid var(--divider-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         padding: 8px;
         box-sizing: border-box;
         resize: vertical;

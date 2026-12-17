@@ -515,7 +515,7 @@ class GateView extends LitElement {
 
         .card {
           background: var(--card-background-color, #fff);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0, 0, 0, 0.1));
           padding: 16px;
           margin-bottom: 16px;
@@ -540,7 +540,7 @@ class GateView extends LitElement {
           background: #fff;
           color: var(--error-color, #f44336);
           border: none;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 6px 14px;
           cursor: pointer;
           font: inherit;
@@ -551,7 +551,7 @@ class GateView extends LitElement {
           color: var(--warning-color, #ff9800);
           border: 1px solid var(--warning-color, #ff9800);
           padding: 8px 16px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           margin-bottom: 12px;
           font-size: 13px;
         }
@@ -559,7 +559,7 @@ class GateView extends LitElement {
           background: var(--error-color, #f44336);
           color: #fff;
           padding: 8px 16px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           margin-bottom: 12px;
           font-size: 13px;
         }
@@ -567,7 +567,7 @@ class GateView extends LitElement {
         @media (max-width: 768px) {
           .card {
             padding: 12px;
-            border-radius: 0;
+            border-radius: var(--ss-radius, 4px);
           }
         }
       `,

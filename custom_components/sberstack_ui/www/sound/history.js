@@ -145,6 +145,13 @@ class StackHistory extends LitElement {
     this._load();
   }
 
+  get source() {
+    return {
+      section: 'history',
+      kind: this._scope,
+      title: this._scope === 'played' ? 'История колонки' : 'Мои запуски',
+    };
+  }
   _setScope(scope) {
     if (scope === this._scope) return;
     this._scope = scope;
@@ -183,50 +190,50 @@ class StackHistory extends LitElement {
             </button>
           </div>
           ${
-        !this.pairId && this._items.length
-          ? html`<button class="action clear" ?disabled=${this._busy} @click=${this._clear}>
-              ${this._confirmClear ? 'Подтвердить очистку' : this._scope === 'played' ? 'Очистить историю колонки' : 'Очистить мои запуски'}
-            </button>`
-          : nothing
-      }
+            !this.pairId && this._items.length
+              ? html`<button class="action clear" ?disabled=${this._busy} @click=${this._clear}>
+                  ${this._confirmClear ? 'Подтвердить очистку' : this._scope === 'played' ? 'Очистить историю колонки' : 'Очистить мои запуски'}
+                </button>`
+              : nothing
+          }
           ${
-        !this.pairId && this._confirmClear
-          ? html`<button
-              class="action"
-              @click=${() => {
+            !this.pairId && this._confirmClear
+              ? html`<button
+                  class="action"
+                  @click=${() => {
                 this._confirmClear = false;
               }}
-            >
-              Отмена
-            </button>`
-          : nothing
-      }
+                >
+                  Отмена
+                </button>`
+              : nothing
+          }
         </div>
         ${this._error ? html`<p class="error" role="alert">${this._error} <button class="action" @click=${this._load}>Повторить</button></p>` : nothing}
         ${this._busy ? html`<p role="status">Загрузка истории…</p>` : nothing}
         ${!this._items.length && !this._busy && !this._error ? html`<p class="empty">${this._scope === 'played' ? 'Здесь появятся треки, которые играет эта колонка.' : 'Здесь появятся ваши запуски из каталога. Найдите музыку и нажмите «Слушать».'}</p>` : nothing}
         <ul>
           ${this._items.map(
-      (item) =>
-        html`<li>
-          <button
-            class="item"
-            ?disabled=${this.startBlocked || this._busy || !targetFields(this.entryId, this.pairId) || item.playable === false}
-            @click=${() => this._play(item)}
-            aria-label=${item.playable === false ? item.title : `Слушать ${item.title || item.id}`}
-          >
-            ${item.cover_url ? html`<img src=${item.cover_url} alt="" loading="lazy" />` : html`<span class="art" aria-hidden="true">♪</span>`}
-            <span class="meta"
-              ><strong>${item.title || item.id}</strong
-              ><span
-                >${item.subtitle || item.kind}${item.playable === false ? (item.kind === 'bluetooth' ? ' · Bluetooth' : ' · Радио') : ''}</span
-              ></span
-            >
-            ${this._order === 'frequent' ? html`<span class="count">${item.count}×</span>` : nothing}
-            ${item.playable === false ? nothing : html`<span class="play" aria-hidden="true">▶</span>`}
-          </button>
-        </li>`,
-    )}
+            (item) =>
+              html`<li>
+                <button
+                  class="item"
+                  ?disabled=${this.startBlocked || this._busy || !targetFields(this.entryId, this.pairId) || item.playable === false}
+                  @click=${() => this._play(item)}
+                  aria-label=${item.playable === false ? item.title : `Слушать ${item.title || item.id}`}
+                >
+                  ${item.cover_url ? html`<img src=${item.cover_url} alt="" loading="lazy" />` : html`<span class="art" aria-hidden="true">♪</span>`}
+                  <span class="meta"
+                    ><strong>${item.title || item.id}</strong
+                    ><span
+                      >${item.subtitle || item.kind}${item.playable === false ? (item.kind === 'bluetooth' ? ' · Bluetooth' : ' · Радио') : ''}</span
+                    ></span
+                  >
+                  ${this._order === 'frequent' ? html`<span class="count">${item.count}×</span>` : nothing}
+                  ${item.playable === false ? nothing : html`<span class="play" aria-hidden="true">▶</span>`}
+                </button>
+              </li>`,
+          )}
         </ul>
       </div></sberstack-tabs
     >`;
@@ -286,7 +293,7 @@ class StackHistory extends LitElement {
       color: var(--_text);
       cursor: pointer;
       background: transparent;
-      border-radius: 0;
+      border-radius: var(--ss-radius, 4px);
       display: flex;
       width: 100%;
       align-items: center;
@@ -302,7 +309,7 @@ class StackHistory extends LitElement {
     .art {
       width: 42px;
       height: 42px;
-      border-radius: 0;
+      border-radius: var(--ss-radius, 4px);
       object-fit: cover;
       flex-shrink: 0;
     }

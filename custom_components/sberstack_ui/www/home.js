@@ -54,7 +54,7 @@ define(
           flex: none;
           width: 38px;
           height: 38px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: var(--_tint);
           color: var(--_accent);
         }

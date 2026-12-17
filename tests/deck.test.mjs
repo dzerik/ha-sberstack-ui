@@ -399,3 +399,53 @@ test('Alice retains no old song on real pause, track change, user change or sust
   assert.equal(await p.getByText('Space', { exact: true }).count(), 0);
   assert.equal(await p.locator('.art img').count(), 0);
 });
+
+test('Zvuk reactions require the confirmed stream and profile on this external player', async (t) => {
+  const page = await boot(t, 'external');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await page.evaluate(() => {
+    window.now = { track_id: '42', revision: 'abc' };
+    ha.callWS = async (m) => {
+      calls.push(m);
+      if (m.type === 'zvuk/current') return now;
+      if (m.action === 'membership') return { favorite: false, hidden: true };
+      return { success: true };
+    };
+    window.listen = (suffix) => {
+      ha.states[id].attributes.media_content_id = 'https://ha.example/api/zvuk/stream.mp3?demo=' + suffix;
+      deck.hass = { ...ha };
+    };
+    listen(1);
+  });
+  await button('Лайк').waitFor({ timeout: 3000 });
+  await button('Лайк').click();
+  await button('Убрать лайк').click();
+  await button('Убрать дизлайк').click();
+  await button('Дизлайк').click();
+  await button('Убрать дизлайк').waitFor();
+  const writes = () => page.evaluate(() => calls.filter((m) => ['favorite', 'hide'].includes(m.action)));
+  assert.deepEqual(
+    await writes(),
+    [
+      ['favorite', true],
+      ['favorite', false],
+      ['hide', false],
+      ['hide', true],
+    ].map(([action, enabled]) => ({
+      type: 'zvuk/account',
+      revision: 'abc',
+      content_id: '42',
+      kind: 'track',
+      action,
+      enabled,
+    })),
+  );
+  await page.evaluate(() => (window.now = {}));
+  await button('Лайк').click();
+  await button('Лайк').waitFor({ state: 'detached' });
+  assert.equal((await writes()).length, 4);
+  await page.evaluate(() => listen(2));
+  await page.evaluate(() => deck.updateComplete);
+  assert.equal(await button('Лайк').count(), 0);
+  assert.ok(await page.evaluate(() => calls.every((m) => !JSON.stringify(m).includes('stream.mp3'))));
+});

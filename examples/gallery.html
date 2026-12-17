@@ -13,7 +13,7 @@
         --card-background-color: light-dark(#fff, #182629);
         --divider-color: light-dark(#dce5e4, #314547);
         --error-color: light-dark(#bc3325, #ff998e);
-        --ss-radius: 13px;
+        --ss-radius: 4px;
         background: light-dark(#f3f7f6, #101a1d);
         color: var(--primary-text-color);
         font:
@@ -46,12 +46,12 @@
         padding: 9px;
         background: #00664e;
         color: #a6ffcf;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
       }
       button {
         border: 1px solid var(--divider-color);
         padding: 11px 15px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         color: inherit;
         background: var(--card-background-color);
         cursor: pointer;
@@ -77,7 +77,7 @@
         background: var(--card-background-color);
         border: 1px solid var(--divider-color);
         padding: 24px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         box-shadow: 0 6px 16px #11342804;
       }
       section:first-child,

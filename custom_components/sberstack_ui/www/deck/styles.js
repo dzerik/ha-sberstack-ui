@@ -15,8 +15,8 @@ export const styles = css`
     --sb-glow: var(--primary-color, #03a9f4);
     --sb-glow-soft: color-mix(in srgb, var(--sb-glow) 20%, transparent);
     --sb-like: var(--primary-color, #ff5c8a);
-    --sb-radius: 0px;
-    --sb-radius-sm: 0px;
+    --sb-radius: var(--ss-radius, 4px);
+    --sb-radius-sm: var(--ss-radius-sm, 3px);
     --sb-button-height: 36px;
     --sb-head-height: 44px;
     --sb-frost: rgba(12, 15, 21, 0.62);
@@ -43,7 +43,7 @@ export const styles = css`
     width: 100%;
     display: flex;
     flex-direction: column;
-    border-radius: 0;
+    border-radius: var(--ss-radius-sm, 3px);
     overflow: hidden;
     isolation: isolate; /* свой stacking-context для z-index слоёв */
     /* компактная адаптивная высота: не жёсткий квадрат — обложка проступает над стеклом */
@@ -116,7 +116,7 @@ export const styles = css`
     font-weight: 600;
     font-size: 13px;
     padding: 7px 12px;
-    border-radius: 0;
+    border-radius: var(--ss-radius, 4px);
     cursor: default;
   }
   .brand .nm {
@@ -129,7 +129,7 @@ export const styles = css`
     width: 8px;
     height: 8px;
     flex: none;
-    border-radius: 0;
+    border-radius: var(--ss-radius-sm, 3px);
     background: var(--sb-glow);
     box-shadow: 0 0 10px var(--sb-glow);
   }
@@ -244,7 +244,7 @@ export const styles = css`
     max-width: calc(100% - 24px);
     padding: 9px 15px;
     background: rgba(12, 15, 21, 0.91);
-    border-radius: 0;
+    border-radius: var(--ss-radius, 4px);
     font: var(--sb-control-font);
     overflow-wrap: anywhere;
     pointer-events: none;

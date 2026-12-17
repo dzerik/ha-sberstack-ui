@@ -86,7 +86,7 @@ class SberDeviceTable extends LitElement {
         }
         .card {
           background: var(--card-background-color, #fff);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0, 0, 0, 0.1));
           padding: 16px;
           margin-bottom: 16px;
@@ -109,7 +109,7 @@ class SberDeviceTable extends LitElement {
         .badge {
           display: inline-block;
           padding: 2px 8px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 12px;
           font-weight: 500;
           color: #fff;
@@ -149,7 +149,7 @@ class SberDeviceTable extends LitElement {
         .btn-sm {
           padding: 4px 12px;
           border: none;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 12px;
           font-weight: 500;
           cursor: pointer;

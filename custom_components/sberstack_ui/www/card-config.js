@@ -47,17 +47,23 @@ export function matches(hass, kind, id) {
       !e.translation_key
     );
   if (kind === 'device') return e?.platform === 'sberhome';
-  if (kind === 'lyrics' || kind === 'speaker') return e?.platform === 'sboom_ha';
+  if (kind === 'lyrics')
+    return (
+      e?.platform === 'sboom_ha' ||
+      (!!e?.platform && !!(hass.states[id]?.attributes.supported_features & 512))
+    );
+  if (kind === 'speaker') return e?.platform === 'sboom_ha';
   return true;
 }
+export function availablePlayer(hass, id) {
+  const player = hass?.states?.[id];
+  return !!player && id.startsWith('media_player.') && !['unknown', 'unavailable'].includes(player.state);
+}
+
 export function playbackFor(hass, id, modules) {
   const player = hass?.states?.[id],
     platform = hass?.entities?.[id]?.platform;
-  const ready =
-    !!platform &&
-    !!player &&
-    id.startsWith('media_player.') &&
-    !['unknown', 'unavailable'].includes(player.state);
+  const ready = !!platform && availablePlayer(hass, id);
   const local = ready && platform === 'sboom_ha' && !!modules?.sboom_ha;
   const stream =
     ready && platform !== 'sboom_ha' && !!modules?.zvuk && !!(player.attributes.supported_features & 512);
@@ -66,6 +72,46 @@ export function playbackFor(hass, id, modules) {
 export function outputs(hass, modules) {
   return choices(hass, 'player').filter(([id]) => playbackFor(hass, id, modules).playable);
 }
+// Never pair speakers by display name. Only a unique shared registry identifier
+// or a single HA device can establish that both routes belong to the same box.
+export function outputGroups(hass, opts) {
+  const identities = new Map(),
+    routes = new Map();
+  for (const option of opts) {
+    const [id] = option;
+    const record = hass.entities?.[id];
+    if (
+      !['sboom_ha', 'sberhome'].includes(record?.platform) ||
+      !record.device_id ||
+      hass.states[id]?.attributes.pair_id
+    )
+      continue;
+    const refs = hass.devices?.[record.device_id]?.identifiers || [];
+    const links = refs.filter(([domain, value]) => domain === 'sber_speaker' && value);
+    if (links.length > 1) continue;
+    const identity = links.length ? 'speaker:' + links[0][1] : 'device:' + record.device_id;
+    if (!identities.has(identity)) identities.set(identity, []);
+    const group = identities.get(identity);
+    group.push(option);
+    routes.set(id, group);
+  }
+  const groups = [];
+  for (const option of opts) {
+    const group = routes.get(option[0]);
+    const native = group?.filter(([id]) => hass.entities[id].platform === 'sboom_ha');
+    if (group?.length !== 2 || native.length !== 1) groups.push([option]);
+    else if (group[0] === option) {
+      const [id, name] = native[0];
+      const cast = group.find(([route]) => route !== id);
+      groups.push([
+        [id, name],
+        [cast[0], name],
+      ]);
+    }
+  }
+  return groups;
+}
+
 export function choices(hass, kind) {
   if (kind === 'area' || kind === 'room')
     return Object.entries(hass.areas ?? {}).map(([id, a]) => [id, a.name]);

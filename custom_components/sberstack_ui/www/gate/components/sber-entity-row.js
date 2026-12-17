@@ -77,7 +77,7 @@ class SberEntityRow extends LitElement {
         .feature-tag {
           display: inline-block;
           padding: 1px 6px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 11px;
           background: var(--secondary-background-color, #eee);
           color: var(--secondary-text-color);
@@ -85,7 +85,7 @@ class SberEntityRow extends LitElement {
         .badge {
           display: inline-block;
           padding: 2px 8px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 12px;
           font-weight: 500;
           color: #fff;
@@ -113,7 +113,7 @@ class SberEntityRow extends LitElement {
         input[type='checkbox']:focus-visible {
           outline: 2px solid var(--primary-color, #03a9f4);
           outline-offset: 2px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
         }
         .cell-actions {
           padding-block: 0;
@@ -135,14 +135,14 @@ class SberEntityRow extends LitElement {
         .representation-info:focus-visible {
           outline: 2px solid var(--primary-color);
           outline-offset: 2px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
         }
         .icon-btn {
           background: none;
           border: none;
           cursor: pointer;
           padding: 4px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 16px;
           line-height: 1;
           color: var(--secondary-text-color);
@@ -162,7 +162,7 @@ class SberEntityRow extends LitElement {
           font-size: 12px;
           padding: 2px 4px;
           border: 1px solid var(--divider-color, #ccc);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: var(--card-background-color, #fff);
           color: var(--primary-text-color);
           cursor: pointer;
@@ -182,7 +182,7 @@ class SberEntityRow extends LitElement {
             position: relative;
             padding: 12px 12px 12px 15px;
             margin-bottom: 8px;
-            border-radius: 0;
+            border-radius: var(--ss-radius, 4px);
             border: 1px solid var(--divider-color, #e0e0e0);
           }
           :host(.row-online) {

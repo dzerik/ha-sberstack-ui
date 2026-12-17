@@ -60,7 +60,7 @@ class StackTile extends LitElement {
         padding: 10px 8px 12px;
         box-sizing: border-box;
         border: none;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         background: transparent;
         color: inherit;
         cursor: pointer;
@@ -100,10 +100,10 @@ class StackTile extends LitElement {
         box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
       }
       .cover.round {
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
       }
       .cover.square {
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
       }
       .cover.ph {
         display: flex;

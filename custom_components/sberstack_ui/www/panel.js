@@ -1,12 +1,11 @@
 const q = new URL(import.meta.url).search;
+const { outputMemory, rememberOutput } = await import('./outputs.js' + q);
 const { html, css, base, controls, define, LitElement, icon, nothing } = await import('./ui.js' + q);
 const { sections, selectPage, modulesFor, inspectModules, routeParts } = await import('./model.js' + q);
 await Promise.all([import('./blocks.js' + q), import('./workspace.js' + q)]);
-const { choices, outputs } = await import('./card-config.js' + q);
+const { playbackFor } = await import('./card-config.js' + q);
 const texts = {
   ru: {
-    devices: 'Устройства',
-    outputs: 'Колонки, пары и плееры HA',
     tracks: 'Колонки и музыкальные сервисы',
     import: 'Устройства, комнаты и сценарии',
     export: 'Состояние и диагностика MQTT',
@@ -26,12 +25,9 @@ const texts = {
     miss: 'Ничего не найдено',
     supported: 'Поддерживаются SBoom, Zvuk, SberHome и MQTT-SberGate',
     add: 'Настроить интеграции',
-    zvuk: 'Звук подключён',
-    together: 'Звук подключён',
+    zvuk: 'Zvuk доступен',
   },
   en: {
-    devices: 'Devices',
-    outputs: 'Speakers, pairs and HA players',
     tracks: 'Speakers and music services',
     import: 'Devices, rooms and scenarios',
     export: 'MQTT status and diagnostics',
@@ -51,12 +47,10 @@ const texts = {
     miss: 'No matches',
     supported: 'Supported integrations include SBoom, Zvuk, SberHome and MQTT-SberGate',
     add: 'Configure integrations',
-    zvuk: 'Zvuk connected',
-    together: 'Zvuk connected',
+    zvuk: 'Zvuk available',
   },
 };
 const details = {
-  devices: 'outputs',
   music: 'tracks',
   home: 'import',
   bridge: 'export',
@@ -79,16 +73,7 @@ function viewFor(host, navigated) {
   } catch {
     /* Optional preference */
   }
-  const targets = ids.includes('music')
-    ? outputs(hass, modules)
-    : modules.sberhome
-      ? choices(hass, 'player').filter(([id]) => hass.entities?.[id]?.platform === 'sberhome')
-      : [];
-  let current = selectPage(ids, path, saved);
-  if (targets.length) {
-    ids.splice(ids.includes('music') ? 2 : 1, 0, 'devices');
-    if (routeParts(path)[0] === 'devices') current = 'devices';
-  }
+  const current = selectPage(ids, path, saved);
   if (navigated && saved !== current && routeParts(path)[0] === current) {
     try {
       localStorage.setItem(key, current);
@@ -96,7 +81,7 @@ function viewFor(host, navigated) {
       /* Private browsing */
     }
   }
-  return { admin, modules, current, t, targets, items: ids.map((id) => ({ id, label: t[id] })) };
+  return { admin, modules, current, t, items: ids.map((id) => ({ id, label: t[id] })) };
 }
 
 define(
@@ -146,7 +131,7 @@ define(
           background: var(--_tint);
           width: 42px;
           height: 42px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
         }
         .logo {
           width: 34px;
@@ -154,7 +139,7 @@ define(
 
           background: transparent;
           color: var(--_accent);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
         }
         main {
           display: grid;
@@ -172,7 +157,7 @@ define(
           border: 1px solid var(--_line);
           padding: clamp(16px, 3cqw, 30px);
           box-shadow: none;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           min-width: 0;
         }
         h1 {
@@ -214,18 +199,6 @@ define(
           font-weight: 600;
           padding: 10px 0 0;
         }
-        .list button {
-          justify-content: flex-start;
-          text-align: left;
-          overflow-wrap: anywhere;
-          white-space: normal;
-          height: auto;
-          padding: 12px;
-        }
-        .list button small {
-          display: block;
-          color: var(--_secondary);
-        }
         .mini {
           margin: 12px 0;
           width: 100%;
@@ -235,7 +208,7 @@ define(
           box-shadow: none;
           background: transparent;
           border: 0;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
         }
         .work main {
           padding: clamp(8px, 1.3cqw, 20px);
@@ -431,12 +404,8 @@ define(
       const userChanged = changed.has('hass') && changed.get('hass')?.user?.id !== this.hass?.user?.id;
       if (userChanged) {
         this.query = '';
-        this.output = null;
-        try {
-          this.output = sessionStorage.getItem('sberstack.output.' + this.hass.user.id);
-        } catch {}
+        this.output = outputMemory(this.hass).selected;
       }
-      if (this.output && this.hass?.states && !this.hass.states[this.output]) this.selectOutput('');
       const navigated = changed.has('route') && changed.get('route')?.path !== this.route?.path;
       this._view = this.hass?.user?.id
         ? viewFor(
@@ -492,36 +461,11 @@ define(
     }
 
     selectOutput(id) {
-      this.output = id;
-      try {
-        const key = 'sberstack.output.' + this.hass.user.id;
-        if (id) sessionStorage.setItem(key, id);
-        else sessionStorage.removeItem(key);
-      } catch {}
-    }
-    devices(view) {
-      const selected = this.output;
-      return html`<div class="list">
-          ${view.targets.map(
-            ([id, name]) =>
-              html`<button
-                aria-label=${name}
-                aria-pressed=${id === selected ? 'true' : 'false'}
-                @click=${() => this.selectOutput(id)}
-              >
-                <span
-                  ><strong>${name}</strong
-                  ><small>${this.hass.entities?.[id]?.platform || 'HA'} · ${id}</small></span
-                >
-              </button>`,
-          )}
-        </div>
-        ${selected && view.targets.some(([id]) => id === selected) && view.modules.sboom_ha && this.hass.entities?.[selected]?.platform === 'sboom_ha' ? html`<sberstack-speaker .config=${{ entity: selected }} .hass=${this.hass}></sberstack-speaker>` : nothing}`;
+      this.output = rememberOutput(this.hass, id).selected;
     }
     _section(view) {
       const { t, modules, current } = view;
       if (current === 'overview') return this._overview(view);
-      if (current === 'devices') return this.devices(view);
       if (current === 'music' && !this.hass.states && modules.zvuk)
         return html`<sberstack-state .message=${t.zvuk}></sberstack-state>`;
       if (['home', 'bridge', 'diagnostics'].includes(current) && this.hass.connection)
@@ -547,9 +491,7 @@ define(
         items.length > 1
           ? html`<sberstack-nav inline .items=${items} .current=${current} .label=${t.nav}></sberstack-nav>`
           : nothing;
-      return html`<div
-        class=${music ? 'listening' : ['overview', 'devices'].includes(current) ? 'shell' : 'work'}
-      >
+      return html`<div class=${music ? 'listening' : current === 'overview' ? 'shell' : 'work'}>
         <header>
           <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
           <span class="logo">${icon('stack')}</span><strong>SberStack</strong>${nav}
@@ -559,7 +501,7 @@ define(
             <h1>${t[current]}</h1>
             ${this.report?.problems.length ? html`<sberstack-state kind="error" .message=${t.incompatible + ' · ' + this.report.problems.join(', ')}></sberstack-state><button @click=${() => this.inspect(true)}>${t.retry}</button>` : nothing}
             ${
-              current !== 'music' && this.output && view.targets.some(([id]) => id === this.output)
+              current !== 'music' && this.output && playbackFor(this.hass, this.output, view.modules).playable
                 ? html`<details class="mini">
                     <summary>
                       ${icon('music')}<span
@@ -577,7 +519,7 @@ define(
                 : nothing
             }
             ${this._section(view)}
-            ${this.hass.states && !['devices', 'diagnostics'].includes(current) ? html`<sberstack-blocks .output=${this.output} @sberstack-output=${(e) => this.selectOutput(e.detail)} .hass=${this.hass} .modules=${view.modules} .page=${current}></sberstack-blocks>` : nothing}
+            ${this.hass.states && current !== 'diagnostics' ? html`<sberstack-blocks .output=${playbackFor(this.hass, this.output, view.modules).playable ? this.output : ''} @sberstack-output=${(e) => this.selectOutput(e.detail)} .hass=${this.hass} .modules=${view.modules} .page=${current}></sberstack-blocks>` : nothing}
           </article>
         </main>
       </div>`;

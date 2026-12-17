@@ -116,8 +116,21 @@ test('speaker shows paired devices and EQ only for the matching serial', async (
       if (m.type === 'sboom/devices') return { devices: [{ entry_id: 'entry1', serial: 'one' }] };
       if (m.type === 'sberhome/staros/list')
         return {
+          available: true,
+          speaker_present: true,
+          devices: [{ serial: 'one' }, { serial: 'two' }],
           settings: {
-            one: [{ name: 'Бас', entity_id: 'number.eq', eq_group: 'speaker' }],
+            one: [
+              {
+                name: 'Бас',
+                entity_id: 'number.eq',
+                eq_group: 'speaker',
+                platform: 'number',
+                eq_role: 'band',
+                eq_frequency: 300,
+                state: 2,
+              },
+            ],
             two: [{ name: 'Чужая', entity_id: 'number.eq', eq_group: 'speaker' }],
           },
         };
@@ -138,8 +151,8 @@ test('speaker shows paired devices and EQ only for the matching serial', async (
     entry_id: 'entry1',
     mac_address: '00:11:22:33:44:55',
   });
-  await p.getByText('Эквалайзер', { exact: true }).click();
-  await p.getByText('Бас', { exact: false }).waitFor();
+  await p.getByRole('slider', { name: 'Бас' }).waitFor();
+  await p.getByText('Эквалайзер', { exact: true }).waitFor();
   assert.equal(await p.getByText('Чужая', { exact: false }).count(), 0);
 });
 test('ambiguous speakers never send music, unsupported controls are absent', async (t) => {
@@ -156,7 +169,7 @@ test('ambiguous speakers never send music, unsupported controls are absent', asy
   const input = p.getByRole('searchbox');
   await input.fill('https://zvuk.com/track/1');
   await input.press('Enter');
-  await p.getByText('Включить по ссылке Звука').first().waitFor();
+  await p.getByText('Включить по ссылке Zvuk').first().waitFor();
   assert.equal(await p.getByRole('button', { name: 'Пауза' }).count(), 0);
   assert.deepEqual(await p.evaluate(() => calls.map((x) => x.type)), ['config/entity_registry/get']);
 });
@@ -193,4 +206,85 @@ test('volume label stays on a single line at phone width', async (t) => {
     }),
   );
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+test('confirmed pair and both device views use one shared EQ but individual Bluetooth commands', async (t) => {
+  const p = await music(t);
+  await p.setViewportSize({ width: 360, height: 800 });
+  await p.evaluate(async () => {
+    ha.panels.sberstack = { config: { modules: { sboom_ha: true, sberhome: true } } };
+    const speakers = ['one', 'two'].map((serial, i) => ({
+      serial,
+      entry_id: 'e' + i,
+      name: 'Колонка ' + (i + 1),
+    }));
+    const cloud = speakers.map((d, i) => ({
+      device_id: 'd' + i,
+      category: 'sber_speaker',
+      serial_number: d.serial,
+      stereo: { parent_id: 'parent' },
+    }));
+    cloud.push({
+      device_id: 'parent',
+      category: 'sber_stereo_pair',
+      serial_number: 'pair-serial',
+      stereo: {
+        status: 'confirmed',
+        pair_id: 'stereo',
+        members: cloud.map((d) => ({ device_id: d.device_id })),
+      },
+    });
+    window.viewHome = () => {
+      window.hardware = document.createElement('sberstack-speaker-hardware');
+      hardware.hass = ha;
+      hardware.serial = 'one';
+      document.body.replaceChildren(hardware);
+    };
+    ha.callWS = async (m) => {
+      calls.push(m);
+      if (m.type === 'sboom/devices')
+        return { devices: speakers, pairs: [{ pair_id: 'stereo', members: speakers }] };
+      if (m.type === 'sberhome/get_devices') return { devices: cloud };
+      if (m.type === 'sberhome/staros/list')
+        return {
+          available: true,
+          speaker_present: true,
+          devices: [{ serial: 'pair-serial' }],
+          settings: {
+            'pair-serial': [
+              {
+                eq_group: 'p',
+                eq_role: 'band',
+                eq_frequency: 500,
+                state: 1,
+                entity_id: 'number.mid',
+                platform: 'number',
+                name: 'Середина',
+              },
+            ],
+          },
+        };
+      if (m.type === 'sboom/bluetooth')
+        return {
+          paired: [],
+          scanned: m.action === 'scan' ? [{ mac: '00:11:22:33:44:55', name: 'Наушники' }] : [],
+        };
+      return {};
+    };
+    add('speaker', { entity: 'media_player.pair' });
+  });
+  const slider = p.getByRole('slider', { name: 'Середина' });
+  await slider.waitFor({ timeout: 2400 });
+  assert.equal(await slider.count(), 1);
+  const bt = p.locator('sberstack-bluetooth');
+  assert.equal(await bt.count(), 2);
+  await bt.nth(1).locator('summary').click();
+  await bt.nth(1).getByRole('button', { name: 'Найти устройства' }).click();
+  await bt.nth(1).getByText('Наушники').waitFor();
+  assert.equal(await p.evaluate(() => calls.find((c) => c.action === 'scan').entry_id), 'e1');
+  await p.evaluate(() => viewHome());
+  await slider.waitFor();
+  assert.equal(await bt.count(), 1);
+  await bt.first().locator('summary').click();
+  await p.waitForFunction(() => calls.some((c) => c.action === 'status' && c.entry_id === 'e0'));
 });

@@ -484,7 +484,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
         position: relative;
         background: var(--card-background-color);
         color: var(--primary-text-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         padding: 24px;
         max-width: 720px; width: 92%;
         max-height: 92vh; overflow-y: auto;
@@ -504,7 +504,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
       }
       .regime-command {
         min-width: 0; margin: 0 0 12px; padding: 12px;
-        border: 1px solid var(--divider-color); border-radius: 0;
+        border: 1px solid var(--divider-color); border-radius: var(--ss-radius, 4px);
       }
       .field {
         margin-bottom: 16px;
@@ -519,7 +519,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
       }
       input[type="text"], input[type="search"], input[type="number"], textarea, select {
         width: 100%; min-width: 0; min-height: 40px; padding: 8px 12px;
-        border-radius: 0; border: 1px solid var(--sh-line); background: var(--sh-surface);
+        border-radius: var(--ss-radius, 4px); border: 1px solid var(--sh-line); background: var(--sh-surface);
       }
       @media (max-width: 720px) {
         input[type="text"], input[type="search"], input[type="number"], select { min-height: 44px; }
@@ -535,7 +535,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
       }
       .chip {
         background: var(--primary-color); color: #fff;
-        padding: 4px 8px 4px 12px; border-radius: 0;
+        padding: 4px 8px 4px 12px; border-radius: var(--ss-radius-sm, 3px);
         display: inline-flex; align-items: center; gap: 6px;
         font-size: 13px;
       }
@@ -547,12 +547,12 @@ class SberHomeIntentModal extends Localized(LitElement) {
       .chip button:hover { opacity: 1; }
       .actions-section {
         background: var(--secondary-background-color);
-        padding: 12px; border-radius: 0;
+        padding: 12px; border-radius: var(--ss-radius, 4px);
         margin-bottom: 16px;
       }
       .action-card {
         background: var(--card-background-color);
-        padding: 12px; border-radius: 0; margin-bottom: 8px;
+        padding: 12px; border-radius: var(--ss-radius, 4px); margin-bottom: 8px;
         border: 1px solid var(--divider-color);
       }
       .action-card-header {
@@ -566,7 +566,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
       .trig-days { display: flex; gap: 6px; flex-wrap: wrap; }
       .trig-day {
         display: inline-flex; align-items: center; gap: 4px;
-        padding: 4px 8px; border: 1px solid var(--divider-color); border-radius: 0;
+        padding: 4px 8px; border: 1px solid var(--divider-color); border-radius: var(--ss-radius, 4px);
         font-size: 13px; cursor: pointer; user-select: none;
       }
       .trig-day.on { border-color: var(--primary-color); color: var(--primary-color); }
@@ -579,7 +579,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
       .digest-row {
         display: flex; align-items: center; gap: 8px;
         padding: 10px 12px; margin-bottom: 6px;
-        border: 1px solid var(--divider-color, #ddd); border-radius: 0;
+        border: 1px solid var(--divider-color, #ddd); border-radius: var(--ss-radius, 4px);
         cursor: pointer; background: var(--card-background-color, #fff);
       }
       .digest-row:hover { border-color: var(--primary-color); }
@@ -595,7 +595,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
       .digest-order { display: inline-flex; gap: 4px; flex-shrink: 0; }
       .digest-move {
         min-width: 32px; min-height: 32px; padding: 2px 6px;
-        border: 1px solid var(--divider-color); border-radius: 0;
+        border: 1px solid var(--divider-color); border-radius: var(--ss-radius, 4px);
         background: transparent; color: var(--primary-text-color);
         font-size: 18px; cursor: pointer;
       }
@@ -610,7 +610,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
       }
       .wizard {
         background: var(--card-background-color, #fff);
-        border-radius: 0; width: 100%; max-width: 560px;
+        border-radius: var(--ss-radius, 4px); width: 100%; max-width: 560px;
         max-height: 90vh; overflow: auto;
         display: flex; flex-direction: column;
       }
@@ -639,13 +639,13 @@ class SberHomeIntentModal extends Localized(LitElement) {
       }
       .error {
         background: var(--error-color); color: #fff;
-        padding: 8px 12px; border-radius: 0; margin-bottom: 12px;
+        padding: 8px 12px; border-radius: var(--ss-radius, 4px); margin-bottom: 12px;
         font-size: 13px;
       }
       .read-only-note {
         background: var(--warning-color, #f5a623);
         color: #fff;
-        padding: 10px 12px; border-radius: 0; margin-bottom: 16px;
+        padding: 10px 12px; border-radius: var(--ss-radius, 4px); margin-bottom: 16px;
         font-size: 13px;
       }
       .switch-row {
@@ -653,7 +653,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
       }
       .template-field ha-code-editor {
         border: 1px solid var(--divider-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         overflow: hidden;
         display: block;
         min-height: 80px;
@@ -663,7 +663,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
         box-sizing: border-box;
         padding: 8px 10px;
         border: 1px solid var(--divider-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         background: var(--primary-background-color);
         color: var(--primary-text-color);
         font-family: var(--code-font-family, monospace);
@@ -681,7 +681,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
         color: #fff;
         padding: 8px 12px;
         margin-top: 8px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-size: 12px;
         line-height: 1.5;
       }
@@ -690,7 +690,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
         color: #fff;
         padding: 8px 12px;
         margin-top: 8px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-size: 12px;
         line-height: 1.5;
       }
@@ -698,7 +698,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
         background: rgba(0, 0, 0, 0.15);
         color: #fff;
         padding: 1px 4px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-family: var(--code-font-family, monospace);
         font-size: 11px;
       }
@@ -706,7 +706,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
         background: rgba(0, 0, 0, 0.15);
         color: #fff;
         padding: 1px 4px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-family: var(--code-font-family, monospace);
         font-size: 11px;
       }
@@ -734,7 +734,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
         background: var(--secondary-background-color);
         color: var(--primary-text-color);
         padding: 2px 6px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-family: var(--code-font-family, monospace);
         font-size: 11px;
         cursor: pointer;
@@ -749,7 +749,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
         padding: 8px;
         margin-top: 6px;
         background: var(--secondary-background-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         color: var(--secondary-text-color);
         line-height: 1.5;
       }
@@ -1587,7 +1587,7 @@ class SberHomeDevicePickerField extends LitElement {
       .device-list {
         max-height: 240px; overflow-y: auto;
         border: 1px solid var(--divider-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         background: var(--primary-background-color);
       }
       .device-row {

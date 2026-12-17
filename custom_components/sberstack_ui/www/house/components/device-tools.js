@@ -355,7 +355,7 @@ class SberHomeDeviceTools extends LitElement {
     .actions { margin-block-end: 14px; }
     [aria-expanded="true"] { background: var(--sh-tint); color: var(--sh-accent); border-color: currentColor; }
     section {
-      border: 1px solid var(--sh-line); border-radius: 0;
+      border: 1px solid var(--sh-line); border-radius: var(--ss-radius, 4px);
       background: var(--sh-surface); padding: 14px; margin-bottom: 16px;
       overflow-wrap: anywhere;
     }

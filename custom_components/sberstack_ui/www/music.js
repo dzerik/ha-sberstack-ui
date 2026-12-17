@@ -3,6 +3,7 @@ const { html, css, base, controls, define, LitElement, nothing, icon } = await i
 const { styles } = await import('./music-style.js' + q);
 const { tr, issue } = await import('./card-config.js' + q);
 const { modulesFor } = await import('./model.js' + q);
+await import('./sound/hardware.js' + q);
 const features = {
   media_play: 16384,
   media_pause: 1,
@@ -42,8 +43,6 @@ define(
       busy: { state: true },
       error: { state: true },
       lyrics: { state: true },
-      bt: { state: true },
-      eq: { state: true },
     };
     static styles = [base, controls, styles];
     get id() {
@@ -90,8 +89,13 @@ define(
         this.revision = (this.revision ?? 0) + 1;
         this.busy = false;
         this.error = false;
-        this.lyrics = this.bt = this.eq = null;
-        if (this.kind === 'lyrics' && this.attrs.media_content_id && this.native) this.loadLyrics();
+        this.lyrics = null;
+        if (
+          this.kind === 'lyrics' &&
+          this.attrs.media_content_id &&
+          (this.native || /\/api\/zvuk\/stream\.mp3(?:[?#]|$)/.test(this.attrs.media_content_id))
+        )
+          this.loadLyrics();
       }
       const tick =
         this.kind === 'lyrics' &&
@@ -160,11 +164,13 @@ define(
       const track_id = String(this.attrs.media_content_id);
       this.perform(
         async (current) => {
+          if (!this.native) return this.hass.callWS({ type: 'zvuk/current', player: this.id, lyrics: true });
           const target = await destination(this.hass, this.id);
           if (current()) return this.hass.callWS({ type: 'sboom/lyrics', ...target, track_id });
         },
         (r) => {
-          if (String(r?.track_id) === track_id) this.lyrics = r;
+          if (this.native ? String(r?.track_id) === track_id : r?.track_id && Array.isArray(r.lines))
+            this.lyrics = r;
         },
       );
     }
@@ -192,65 +198,14 @@ define(
           })}
         </div>`;
     }
-    bluetooth(action = 'status', device) {
-      if (!this.hass.user?.is_admin || this.attrs.pair_id) return;
-      this.perform(
-        async (current) => {
-          const target = await destination(this.hass, this.id);
-          if (current() && target.entry_id)
-            return this.hass.callWS({
-              type: 'sboom/bluetooth',
-              action,
-              ...target,
-              ...(device ? { mac_address: device.mac } : {}),
-            });
-        },
-        (r) => (this.bt = r?.paired ?? []),
-      );
-    }
-    equalizer() {
-      if (!modulesFor(this.hass).sberhome || this.attrs.pair_id) return;
-      this.perform(
-        async (current) => {
-          const target = await destination(this.hass, this.id);
-          if (!current()) return;
-          const { devices } = await this.hass.callWS({ type: 'sboom/devices' });
-          const serial = devices.find((d) => d.entry_id === target.entry_id)?.serial;
-          if (!current() || !serial || devices.filter((d) => d.serial === serial).length !== 1) return [];
-          const { settings } = await this.hass.callWS({ type: 'sberhome/staros/list' });
-          return (settings[serial] ?? []).filter(
-            (s) => s.eq_group && s.entity_id && this.hass.entities?.[s.entity_id]?.platform === 'sberhome',
-          );
-        },
-        (r) => (this.eq = r),
-      );
-    }
     speaker() {
       const a = this.attrs;
-      const manage = this.hass.user?.is_admin && !a.pair_id;
+      const manage = this.hass.user?.is_admin && this.native;
       return html`<b>${a.friendly_name || this.id}</b>${this.volume()}
         <div class="actions">
           ${this.can('volume_mute') ? html`<button @click=${() => this.command('volume_mute', { is_volume_muted: !a.is_volume_muted })}>${a.is_volume_muted ? this.t('Вернуть звук', 'Unmute') : this.t('Без звука', 'Mute')}</button>` : nothing}
-          ${manage ? html`<button @click=${() => this.bluetooth()}>Bluetooth</button>` : nothing}
-          ${manage && modulesFor(this.hass).sberhome ? html`<button @click=${this.equalizer}>${this.t('Эквалайзер', 'Equalizer')}</button>` : nothing}
         </div>
-        ${manage && this.bt?.length === 0 ? this.t('Нет сопряжённых устройств', 'No paired devices') : nothing}
-        ${manage ? this.bt?.map((d) => html`<div class="row"><span>${d.name || d.mac}</span><button ?disabled=${this.busy} @click=${() => this.bluetooth(d.connected ? 'disconnect' : 'connect', d)}>${d.connected ? this.t('Отключить', 'Disconnect') : this.t('Подключить', 'Connect')}</button></div>`) : nothing}
-        ${manage && this.eq?.length === 0 ? this.t('Нет доступных полос', 'No accessible bands') : nothing}
-        ${
-          manage
-            ? this.eq?.map((s) => {
-                const state = this.hass.states[s.entity_id];
-                if (!state || this.hass.entities?.[s.entity_id]?.platform !== 'sberhome') return nothing;
-                return html`<button
-                  class="result"
-                  @click=${() => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: s.entity_id }, bubbles: true, composed: true }))}
-                >
-                  ${s.name} · ${state.state}
-                </button>`;
-              })
-            : nothing
-        } `;
+        ${manage ? html`<sberstack-speaker-hardware .hass=${this.hass} .entity=${this.id} .pair=${a.pair_id}></sberstack-speaker-hardware>` : nothing}`;
     }
     render() {
       if (!this.state) return nothing;

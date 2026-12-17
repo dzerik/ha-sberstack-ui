@@ -78,7 +78,7 @@ class SberDetailDialog extends LitElement {
           left: 50%;
           transform: translate(-50%, -50%);
           background: var(--card-background-color, #1c1c1c);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           width: min(720px, 92vw);
           max-height: 85vh;
           overflow-y: auto;
@@ -145,7 +145,7 @@ class SberDetailDialog extends LitElement {
         .badge {
           display: inline-block;
           padding: 2px 8px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 11px;
           color: #fff;
         }
@@ -179,14 +179,14 @@ class SberDetailDialog extends LitElement {
         .state-table code {
           background: var(--code-editor-background-color, #2a2a2a);
           padding: 1px 6px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 12px;
         }
         .feature-tag {
           display: inline-block;
           padding: 1px 6px;
           margin: 1px 2px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 11px;
           background: var(--accent-color, #448aff);
           color: #fff;
@@ -197,13 +197,13 @@ class SberDetailDialog extends LitElement {
           gap: 10px;
           padding: 8px 12px;
           margin: 4px 0;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: var(--secondary-background-color, #222);
         }
         .linked-role {
           font-size: 11px;
           padding: 2px 8px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: var(--info-color, #2196f3);
           color: #fff;
           white-space: nowrap;
@@ -245,7 +245,7 @@ class SberDetailDialog extends LitElement {
         .edit-input {
           padding: 8px 12px;
           border: 1px solid var(--divider-color, #444);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           font-size: 13px;
           background: var(--secondary-background-color, #2a2a2a);
           color: var(--primary-text-color);
@@ -264,7 +264,7 @@ class SberDetailDialog extends LitElement {
         .edit-save {
           padding: 8px 20px;
           border: none;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           font-size: 13px;
           font-weight: 500;
           cursor: pointer;
@@ -295,7 +295,7 @@ class SberDetailDialog extends LitElement {
         .warning-banner {
           margin-bottom: 8px;
           padding: 8px 12px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           font-size: 13px;
           line-height: 1.4;
           color: var(--primary-text-color);
@@ -307,7 +307,7 @@ class SberDetailDialog extends LitElement {
           .dialog {
             width: 100vw;
             max-height: 100vh;
-            border-radius: 0;
+            border-radius: var(--ss-radius, 4px);
             top: 0;
             left: 0;
             transform: none;

@@ -325,7 +325,7 @@ class SberValidation extends LitElement {
         }
         .section {
           background: var(--card-background-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 16px;
           margin-bottom: 16px;
         }
@@ -349,7 +349,7 @@ class SberValidation extends LitElement {
         }
         .chip {
           padding: 2px 10px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 0.8em;
           font-weight: 600;
         }
@@ -374,7 +374,7 @@ class SberValidation extends LitElement {
           background: var(--error-color, #f44336);
           color: white;
           border: none;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           padding: 6px 12px;
           cursor: pointer;
         }
@@ -442,7 +442,7 @@ class SberValidation extends LitElement {
         .badge {
           display: inline-block;
           padding: 1px 8px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 0.7em;
           font-weight: 600;
           text-transform: uppercase;

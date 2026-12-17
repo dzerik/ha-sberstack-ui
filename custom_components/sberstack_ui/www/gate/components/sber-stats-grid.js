@@ -54,7 +54,7 @@ class SberStatsGrid extends LitElement {
           justify-content: space-between;
           align-items: center;
           padding: 8px 12px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: var(--secondary-background-color, #f5f5f5);
         }
         .stat-label {
@@ -83,7 +83,7 @@ class SberStatsGrid extends LitElement {
         .last-error {
           margin-top: 16px;
           padding: 8px 12px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: rgba(244, 67, 54, 0.12);
           font-size: 13px;
         }

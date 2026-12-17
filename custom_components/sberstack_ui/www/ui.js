@@ -59,7 +59,8 @@ export const base = css`
     --_line: var(--ss-line, var(--divider-color, #dce5e2));
     --_text: var(--ss-text, var(--primary-text-color, #162d2c));
     --_secondary: var(--ss-secondary, var(--secondary-text-color, #506664));
-    --_radius: 0px;
+    --ss-radius: 4px;
+    --ss-radius-sm: 3px;
     --_tint: color-mix(in srgb, var(--_accent) 10%, var(--_surface));
   }
   *,
@@ -102,7 +103,7 @@ export const controls = css`
     background: var(--_tint);
     padding: 10px 14px;
     border: 0;
-    border-radius: 0;
+    border-radius: var(--ss-radius-sm, 3px);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -136,7 +137,7 @@ export const controls = css`
     min-height: 44px;
     min-width: 0;
     border: 1px solid var(--_line);
-    border-radius: 0;
+    border-radius: var(--ss-radius, 4px);
     background: var(--_surface);
     color: var(--ss-text, var(--primary-text-color, #162d2c));
     font-size: 16px;
@@ -165,7 +166,7 @@ const navigation = css`
     align-items: center;
     gap: 10px;
     border: 0;
-    border-radius: 0;
+    border-radius: var(--ss-radius, 4px);
     min-height: 44px;
     width: 100%;
     padding: 10px 14px;
@@ -236,7 +237,7 @@ define(
             min-height: 44px;
             text-align: left;
             background: var(--_tint);
-            border-radius: 0;
+            border-radius: var(--ss-radius, 4px);
             border: 0;
             color: var(--_text);
             padding: 10px 12px;
@@ -266,7 +267,41 @@ define(
             grid-template-columns: clamp(144px, 22cqw, 204px) minmax(0, 1fr);
           }
         }
+        .split.horizontal {
+          grid-template-columns: auto minmax(0, 1fr) auto;
+          column-gap: 0;
+        }
+        .horizontal [role='tabpanel'] {
+          grid-column: 1/-1;
+        }
+        .edge {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          height: 44px;
+          width: 28px;
+          padding: 0;
+          border: 0;
+          background: none;
+          color: var(--_text);
+          cursor: pointer;
+        }
+        .edge svg {
+          width: 18px;
+          height: 18px;
+        }
+        .edge:first-child svg {
+          transform: rotate(180deg);
+        }
+        .edge[hidden] {
+          display: none;
+        }
+        .edge:disabled {
+          opacity: 0.3;
+          cursor: default;
+        }
         .split.horizontal [role='tablist'] {
+          grid-column: 2;
           display: flex;
           flex-flow: row nowrap;
           overflow-x: auto;
@@ -287,7 +322,7 @@ define(
           justify-content: center;
           gap: 7px;
           min-height: 44px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 8px clamp(10px, 1.15cqw, 19px);
           font-size: clamp(14px, 1.24cqw, 16px);
         }
@@ -314,10 +349,40 @@ define(
       super.connectedCallback();
       this.requestUpdate();
     }
+    disconnectedCallback() {
+      this.resize?.disconnect();
+      this.resize = null;
+      super.disconnectedCallback();
+    }
+    edges() {
+      const bar = this.renderRoot.querySelector('[aria-orientation=horizontal]');
+      if (!bar) return;
+      const [prev, next] = this.renderRoot.querySelectorAll('.edge');
+      const width = bar.parentElement.clientWidth;
+      const hasOverflow = bar.scrollWidth > width + 1;
+      prev.hidden = next.hidden = !hasOverflow;
+      prev.disabled = bar.scrollLeft <= 1;
+      next.disabled = bar.scrollLeft + bar.clientWidth >= bar.scrollWidth - 1;
+    }
+    edge(previous) {
+      const bar = this.renderRoot.querySelector('[aria-orientation=horizontal]');
+      bar.scrollBy({ left: (previous ? -1 : 1) * bar.clientWidth * 0.78, behavior: 'smooth' });
+    }
     updated() {
+      if (!this.resize) {
+        this.resize = new ResizeObserver(() => this.alignTab());
+        this.resize.observe(this);
+      }
+      this.alignTab();
+    }
+    alignTab() {
+      this.edges();
       const bar = this.renderRoot.querySelector('[aria-orientation=horizontal]');
       const tab = bar?.querySelector('[aria-selected=true]');
-      if (!tab) return;
+      if (!tab || (this.lastTab === tab && this.lastId === tab.id && this.lastWidth === bar.clientWidth)) return;
+      this.lastWidth = bar.clientWidth;
+      this.lastTab = tab;
+      this.lastId = tab.id;
       const a = tab.getBoundingClientRect(),
         b = bar.getBoundingClientRect();
       if (a.left < b.left) bar.scrollLeft += a.left - b.left - 6;
@@ -373,7 +438,9 @@ define(
               </button>`
             : nothing
         }
+        ${nested ? nothing : html`<button type="button" class="edge" hidden aria-label="Прокрутить вкладки влево" @click=${() => this.edge(true)}>${icon('arrow')}</button>`}
         <div
+          @scroll=${this.edges}
           role="tablist"
           aria-label=${this.label}
           aria-orientation=${nested ? 'vertical' : 'horizontal'}
@@ -396,6 +463,7 @@ define(
               </button>`,
           )}
         </div>
+        ${nested ? nothing : html`<button type="button" class="edge" hidden aria-label="Прокрутить вкладки вправо" @click=${() => this.edge(false)}>${icon('arrow')}</button>`}
         ${items.map((i) => html`<div role="tabpanel" tabindex="0" id=${'panel-' + i.id} aria-labelledby=${'tab-' + i.id} ?hidden=${i.id !== current}><slot name=${i.id}></slot></div>`)}
       </div>`;
     }
@@ -415,7 +483,7 @@ define(
           gap: 11px;
           align-items: center;
           padding: 14px 16px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: var(--_tint);
           font-size: 14px;
         }
@@ -570,7 +638,7 @@ define(
           :host([inline]) a {
             width: auto;
             padding: 8px 13px;
-            border-radius: 0;
+            border-radius: var(--ss-radius, 4px);
             min-height: 38px;
             gap: 7px;
             white-space: nowrap;

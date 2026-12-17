@@ -1,4 +1,4 @@
-/** Личный Звук. Панель и карточка используют одну сессию текущего пользователя HA. */
+/** Личный Zvuk. Панель и карточка используют одну сессию текущего пользователя HA. */
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, nothing, base, controls, define } = await import('../ui.js' + version);
 const { choiceStyles } = await import('./styles.js' + version);
@@ -9,7 +9,7 @@ const sections = [
 ];
 const moreSections = [
   ['statistics', 'Статистика'],
-  ['hidden', 'Скрытые'],
+  ['hidden', 'Чёрный список'],
   ['podcasts', 'Подкасты'],
   ['episodes', 'Выпуски'],
 ];
@@ -46,7 +46,7 @@ function metrics(data, labels) {
     : nothing;
 }
 
-// Позиции Звука отсчитываются от 1. В tracks могут отсутствовать недоступные
+// Позиции Zvuk отсчитываются от 1. В tracks могут отсутствовать недоступные
 // песни. Слоты сохраняют и их, и каждое отдельное вхождение одного трека.
 function editSlots(playlist) {
   if (
@@ -70,6 +70,7 @@ class StackAccount extends LitElement {
     return {
       hass: { attribute: false },
       account: { attribute: false },
+      resume: { attribute: false },
       addTrackId: { attribute: false },
       native: { attribute: false },
       playable: { attribute: false },
@@ -142,6 +143,14 @@ class StackAccount extends LitElement {
       // При смене HA-пользователя ждём статус его аккаунта от родителя.
       this._profileState = switched && !relinked ? { waiting: true } : null;
     } else if (changed.has('addTrackId')) this._reset(this.addTrackId ? '' : this._notice);
+    if (changed.has('resume') && this.resume && this._connected && !this.addTrackId && !this._draft) {
+      const src = this.resume;
+      if (sections.some(([id]) => id === src.kind)) {
+        this._loadLists(src.kind)?.then(() => {
+          if (src === this.resume && this._section === src.kind && this._lists && src.id) this._open(src.id);
+        });
+      } else if (['favorites', ...moreSections.map(([k]) => k)].includes(src.kind)) this._loadPanel(src.kind);
+    }
     if (changed.has('refreshToken') && this.addTrackId) this._profileState = null;
     if (switched && this.addTrackId) this._emit('add-done');
     else if (this.addTrackId && this._connected && !this._section) this._loadLists('playlists');
@@ -208,12 +217,19 @@ class StackAccount extends LitElement {
       result =
         action === 'connect'
           ? await this.hass.callApi('POST', 'zvuk/account', { token: fields.token, revision: revision || '' })
-          : await this.hass.callWS({
-              type: 'zvuk/account',
-              action,
-              ...fields,
-              ...(revision ? { revision } : {}),
-            });
+          : action === 'favorites'
+            ? await this.hass.callWS({
+                type: 'zvuk/music',
+                action: 'library',
+                section: 'favorites',
+                ...fields,
+              })
+            : await this.hass.callWS({
+                type: 'zvuk/account',
+                action,
+                ...fields,
+                ...(revision ? { revision } : {}),
+              });
     } catch (error) {
       if (!current()) return;
       this._busy = '';
@@ -223,12 +239,12 @@ class StackAccount extends LitElement {
         error?.body?.message === 'zvuk_unavailable';
       this._error =
         action === 'connect' && unavailable
-          ? 'Звук сейчас недоступен. Попробуйте подключиться позже.'
+          ? 'Zvuk сейчас недоступен. Попробуйте подключиться позже.'
           : action === 'connect'
-            ? 'Не удалось подключить Звук. Проверьте токен в профиле и вставьте его снова.'
+            ? 'Не удалось подключить Zvuk. Проверьте токен в профиле и вставьте его снова.'
             : action === 'update'
               ? 'Не удалось сохранить изменения. Откройте плейлист заново и проверьте его состав.'
-              : 'Звук не выполнил запрос. Проверьте подключение и повторите попытку.';
+              : 'Zvuk не выполнил запрос. Проверьте подключение и повторите попытку.';
       this._emit('changed');
       return;
     }
@@ -284,7 +300,7 @@ class StackAccount extends LitElement {
         return;
       }
       const merged = { ...data };
-      for (const key of ['tracks', 'artists']) {
+      for (const key of ['tracks', 'artists', 'releases']) {
         const items = [...(previous[key] || []), ...(data[key] || [])];
         merged[key] = [...new Map(items.map((item) => [String(item.id), item])).values()];
       }
@@ -296,8 +312,9 @@ class StackAccount extends LitElement {
     const key = kind + 's';
     if (!this._panel?.[key]?.includes(item)) return;
     const podcast = kind === 'podcast';
+    const favorite = this._section === 'favorites';
     return this._run(
-      podcast ? 'favorite' : 'hide',
+      podcast || favorite ? 'favorite' : 'hide',
       {
         kind,
         content_id: String(item.id),
@@ -309,11 +326,13 @@ class StackAccount extends LitElement {
         // с перекрытием, а повтор другой группы отбрасываем при объединении.
         if (!podcast && panel.next_offset != null) panel.next_offset = Math.max(0, panel.next_offset - 1);
         this._panel = panel;
-        this._notice = podcast
-          ? 'Подкаст убран из коллекции'
-          : kind === 'track'
-            ? 'Трек убран из скрытых'
-            : 'Артист убран из скрытых';
+        this._notice = favorite
+          ? 'Убрано из избранного Zvuk'
+          : podcast
+            ? 'Подкаст убран из коллекции'
+            : kind === 'track'
+              ? 'Трек убран из скрытых'
+              : 'Артист убран из скрытых';
       },
     );
   }
@@ -479,8 +498,8 @@ class StackAccount extends LitElement {
           type="password"
           autocomplete="off"
           spellcheck="false"
-          placeholder="Токен Звука"
-          aria-label="Токен Звука"
+          placeholder="Токен Zvuk"
+          aria-label="Токен Zvuk"
           ?disabled=${!!this._busy}
           @keydown=${(e) => {
             if (e.key === 'Enter' && !e.isComposing) {
@@ -510,10 +529,10 @@ class StackAccount extends LitElement {
     const until = dateLabel(data.subscription_until);
     return html`
       <div class="line">
-        <strong class="grow">Настройки Звука</strong>
+        <strong class="grow">Настройки профиля Zvuk</strong>
         ${this._icon('Закрыть', 'M6 6l12 12M6 18L18 6', () => this._show())}
       </div>
-      ${this._profileError()} ${registered ? html`<p>В Звуке с ${registered}</p>` : nothing}
+      ${this._profileError()} ${registered ? html`<p>В Zvuk с ${registered}</p>` : nothing}
       ${
         typeof data.is_active === 'boolean'
           ? html`<p>Профиль ${data.is_active ? 'активен' : 'неактивен'}</p>`
@@ -557,7 +576,7 @@ class StackAccount extends LitElement {
           }
         </div>
         <div class="identity grow">
-          <strong title=${data.name || nothing}>${data.name || 'Звук подключён'}</strong>
+          <strong title=${data.name || nothing}>${data.name || 'Профиль Zvuk подключён'}</strong>
           ${data.subscription ? html`<span>${data.subscription}</span>` : nothing}
         </div>
         ${this._icon(
@@ -566,7 +585,7 @@ class StackAccount extends LitElement {
           () => this._status('sync'),
           !!this._draft,
         )}
-        ${this._icon('Настройки Звука', 'M4 12h.5M12 12h.5M20 12h.5', () => this._show('settings'), !!this._draft)}
+        ${this._icon('Настройки профиля Zvuk', 'M4 12h.5M12 12h.5M20 12h.5', () => this._show('settings'), !!this._draft)}
       </div>
       ${metrics(data.counts, countLabels)} ${this._profileError()}`;
   }
@@ -574,11 +593,11 @@ class StackAccount extends LitElement {
   _profile() {
     if (!this.account)
       return html`<div class="line">
-        <strong class="grow">Подключение Звука</strong>
+        <strong class="grow">Подключение профиля Zvuk</strong>
         ${this._button('Проверить', () => this._emit('changed'))}
       </div>`;
     if (this._dialog === 'disconnect')
-      return html` <p>Отключить Звук и удалить токен из Home Assistant?</p>
+      return html` <p>Отключить профиль Zvuk и удалить токен из Home Assistant?</p>
         <div class="line">
           ${this._button('Отключить и удалить', () => this._status('disconnect'))}
           ${this._button('Отмена', () => this._show())}
@@ -587,7 +606,7 @@ class StackAccount extends LitElement {
     if (this._dialog === 'replace') return this._login();
     if (this._connected) return this._summary();
     return html` <div class="line">
-        <strong class="grow">${this.account.expired ? 'Токен Звука истёк' : 'Подключить Звук'}</strong>
+        <strong class="grow">${this.account.expired ? 'Токен Zvuk истёк' : 'Подключить Zvuk'}</strong>
         ${this.account.expired ? this._button('Отключить', () => this._show('disconnect')) : nothing}
       </div>
       ${
@@ -596,7 +615,7 @@ class StackAccount extends LitElement {
               .hass=${this.hass}
               .disabled=${!!this._busy}
               label="Перенести профиль из SBoom"
-              target="Мой профиль Звука"
+              target="Мой профиль Zvuk"
               message="Подключить профиль, сохранённый для вашего пользователя Home Assistant? Прежняя запись останется в резерве."
               @sberstack-confirm=${() => this._status('import_sboom')}
             ></sberstack-confirm>`
@@ -605,13 +624,16 @@ class StackAccount extends LitElement {
       ${this._login()}`;
   }
 
+  get source() {
+    const kind = this._section;
+    const label = [...sections, ...moreSections, ['favorites', 'Избранное']].find(([id]) => id === kind)?.[1];
+    return { section: 'library', kind, title: this._playlist?.title || label, id: this._playlist?.id };
+  }
   _navigation() {
     if (!this._connected) return nothing;
-    const items = [
-      ['summary', 'Обзор'],
-      ...sections,
-      ...moreSections.filter(([key]) => this.native || !['episodes', 'podcasts'].includes(key)),
-    ].map(([id, label]) => ({ id, label }));
+    const items = [['summary', 'Обзор'], ...sections, ['favorites', 'Избранное'], ...moreSections].map(
+      ([id, label]) => ({ id, label }),
+    );
     return html`<button
         class="action"
         ?disabled=${!!this._busy || !!this._draft}
@@ -645,7 +667,7 @@ class StackAccount extends LitElement {
       ['artists', 'Артисты'],
       ['tracks', 'Треки'],
     ];
-    return html` <p>Последние прослушивания в Звуке (до 100 записей)</p>
+    return html` <p>Последние прослушивания в Zvuk (до 100 записей)</p>
       ${metrics(data, [
         ['total', 'Прослушивания'],
         ['unique', 'Разных треков'],
@@ -680,6 +702,33 @@ class StackAccount extends LitElement {
     >`;
   }
 
+  _favorites(data) {
+    const labels = { track: 'Треки', artist: 'Артисты', release: 'Альбомы' };
+    return html`${Object.entries(labels).map(([kind, title]) => {
+      const rows = data[kind + 's'];
+      if (!rows?.length) return nothing;
+      return html`<strong>${title}</strong>${rows.map(
+          (item) =>
+            html`<div class="item">
+              <button
+                class="open grow"
+                ?disabled=${!!this._busy || (kind === 'track' && !this.playable)}
+                @click=${() => this._emit(kind === 'track' ? 'play' : 'browse', { ...item, type: kind })}
+              >
+                ${this._caption(item)}
+              </button>
+              ${this._icon('Действия · ' + item.title, 'M4 12h2m5 0h2m5 0h2', () => this._emit('actions', { ...item, kind }))}
+              ${this._icon('Убрать из избранного · ' + item.title, 'M5 12h14', () => this._remove(kind, item))}
+            </div>`,
+        )}`;
+    })}${
+      data.next_offset != null
+        ? this._button('Показать ещё', () => this._loadPanel('favorites', data.next_offset))
+        : !Object.keys(labels).some((k) => data[k + 's']?.length)
+          ? html`<p>В избранном пока нет музыки.</p>`
+          : nothing
+    }`;
+  }
   _hidden(data) {
     const groups = [
       ['track', 'Треки'],
@@ -718,35 +767,35 @@ class StackAccount extends LitElement {
     const rows = data[this._section];
     if (!rows?.length)
       return html`<p>${episodes ? 'В истории пока нет выпусков.' : 'В коллекции пока нет подкастов.'}</p>`;
-    return html` ${episodes ? html`<p>Выпуски из истории. Воспроизведение на колонке экспериментальное.</p>` : nothing}
+    return html` ${episodes ? html`<p>Выпуски из истории Zvuk.</p>` : nothing}
     ${rows.map(
       (item) =>
         html`<div class="item">
           <button
             class="open grow"
-            ?disabled=${!!this._busy}
+            ?disabled=${!!this._busy || (episodes && !this.playable)}
             aria-label=${(episodes ? 'Воспроизвести выпуск ' : 'Открыть подкаст ') + item.title}
-            @click=${() => this._emit(episodes ? 'play' : 'podcast', item)}
+            @click=${() => this._emit(episodes ? 'play' : 'podcast', episodes ? { ...item, type: 'episode' } : item)}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d=${episodes ? 'M7 5l11 7-11 7Z' : 'M9 5l7 7-7 7'}></path>
             </svg>
             ${this._caption(item)}
             ${
-                episodes && item.duration > 0
-                  ? html`<small>
-                      ${Math.floor(item.duration / 60)}:${String(Math.floor(item.duration % 60)).padStart(2, '0')}
-                    </small>`
-                  : nothing
-              }
+              episodes && item.duration > 0
+                ? html`<small>
+                    ${Math.floor(item.duration / 60)}:${String(Math.floor(item.duration % 60)).padStart(2, '0')}
+                  </small>`
+                : nothing
+            }
           </button>
           ${
-              episodes
-                ? nothing
-                : this._icon('Убрать из коллекции — ' + item.title, 'M5 12h14', () =>
-                    this._remove('podcast', item),
-                  )
-            }
+            episodes
+              ? nothing
+              : this._icon('Убрать из коллекции — ' + item.title, 'M5 12h14', () =>
+                  this._remove('podcast', item),
+                )
+          }
         </div>`,
     )}`;
   }
@@ -755,6 +804,7 @@ class StackAccount extends LitElement {
     if (!this._panel)
       return this._busy ? nothing : this._button('Повторить', () => this._loadPanel(this._section));
     if (this._section === 'statistics') return this._statistics(this._panel);
+    if (this._section === 'favorites') return this._favorites(this._panel);
     if (this._section === 'hidden') return this._hidden(this._panel);
     return this._podcasts(this._panel);
   }
@@ -817,14 +867,14 @@ class StackAccount extends LitElement {
     if (visibility && this._dialog === 'visibility')
       return html` <p>
           ${action} плейлист «${list.title}»?
-          ${list.is_public ? 'Он больше не будет общедоступным.' : 'Другие пользователи Звука смогут его открыть.'}
+          ${list.is_public ? 'Он больше не будет общедоступным.' : 'Другие пользователи Zvuk смогут его открыть.'}
         </p>
         <div class="line">
           ${this._button(action, this._visibility, true)} ${this._button('Отмена', () => this._show())}
         </div>`;
     if (this._dialog === 'rename') return this._titleForm();
     if (this._dialog === 'delete')
-      return html` <p>Удалить плейлист «${list.title}» из Звука? Это действие нельзя отменить.</p>
+      return html` <p>Удалить плейлист «${list.title}» из Zvuk? Это действие нельзя отменить.</p>
         <div class="line">
           ${this._button('Удалить навсегда', this._delete)} ${this._button('Отмена', () => this._show())}
         </div>`;
@@ -896,20 +946,20 @@ class StackAccount extends LitElement {
                 this._draft
                   ? html`
                       ${this._icon(
-                      'Выше — ' + track.title,
-                      'M5 15l7-7 7 7',
-                      () => this._move(index, rows[n - 1].index),
-                      n === 0,
-                    )}
+                        'Выше — ' + track.title,
+                        'M5 15l7-7 7 7',
+                        () => this._move(index, rows[n - 1].index),
+                        n === 0,
+                      )}
                       ${this._icon(
-                      'Ниже — ' + track.title,
-                      'M5 9l7 7 7-7',
-                      () => this._move(index, rows[n + 1].index),
-                      n === rows.length - 1,
-                    )}
+                        'Ниже — ' + track.title,
+                        'M5 9l7 7 7-7',
+                        () => this._move(index, rows[n + 1].index),
+                        n === rows.length - 1,
+                      )}
                       ${this._icon('Убрать — ' + track.title, 'M6 6l12 12M6 18L18 6', () =>
-                      this._move(index, null),
-                    )}
+                        this._move(index, null),
+                      )}
                     `
                   : this.canOpenActions && !this._dialog
                     ? this._icon(
@@ -1010,7 +1060,7 @@ class StackAccount extends LitElement {
           position: relative;
           width: 38px;
           height: 38px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           overflow: hidden;
           display: grid;
           place-items: center;
@@ -1116,7 +1166,7 @@ class StackAccount extends LitElement {
         }
         .open {
           border: 0;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: transparent;
           color: var(--_text);
           padding: 4px 0;
@@ -1151,7 +1201,7 @@ class StackAccount extends LitElement {
           padding: 6px 10px;
           font-size: 16px;
           min-height: 44px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           border: 1px solid var(--_line);
           background: var(--_surface);
           color: var(--_text);
@@ -1165,7 +1215,7 @@ class StackAccount extends LitElement {
           padding: 0;
           width: 44px;
           height: 44px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           color: var(--_secondary);
           background: transparent;
           display: grid;

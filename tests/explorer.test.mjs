@@ -118,7 +118,7 @@ test('live search opens full pages without a player, back restores the query and
   await p.getByRole('heading', { name: 'Группа крови' }).waitFor();
   await back.click();
   await p.getByRole('button', { name: 'Очистить поиск' }).click();
-  await p.getByText('Подборки Звука').waitFor();
+  await p.getByText('Подборки Zvuk').waitFor();
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(await p.evaluate(() => calls.filter((c) => c.action === 'discography')), [
     { type: 'zvuk/music', action: 'discography', content_id: '1', cursor: 'next' },

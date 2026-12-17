@@ -357,7 +357,7 @@ class SberLinkDialog extends LitElement {
         .role-badge {
           display: inline-block;
           padding: 2px 8px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 11px;
           font-weight: 500;
           background: var(--secondary-background-color, #eee);

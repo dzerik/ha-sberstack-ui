@@ -51,7 +51,7 @@ define(
           color: var(--_text);
           background: var(--_surface);
           border: 1px solid var(--_line);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           max-height: 88dvh;
           width: min(670px, 95vw);
           padding: 22px;
@@ -80,7 +80,7 @@ define(
         .box {
           min-width: 0;
           border: 1px solid var(--_line);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           overflow: hidden;
         }
         .add {
@@ -113,8 +113,12 @@ define(
         this.context = context;
         this.choose(this.options()[0], keep);
       }
-      if (this.page === 'music' && this.config?.entity && !this.hass.states?.[this.config.entity])
-        this.editTarget('');
+      if (this.page === 'music' && this.config && (this.config.entity || '') !== (this.output || '')) {
+        const next = { ...this.config };
+        if (this.output) next.entity = this.output;
+        else delete next.entity;
+        this.edit(validate(this.kind, next));
+      }
       if (this.config && !this.writing && this.stage === 'choose' && issue(this.hass, this.kind, this.config))
         this.cancel();
     }
@@ -395,9 +399,9 @@ define(
             ? html`<dialog
                 aria-label=${this.t('Карточки', 'Cards')}
                 @cancel=${(e) => {
-                    e.preventDefault();
-                    this.closeEditor();
-                  }}
+                  e.preventDefault();
+                  this.closeEditor();
+                }}
               >
                 <div class="dialog-head">
                   <b>${this.t('Карточки', 'Cards')}</b

@@ -1222,7 +1222,7 @@ class SberWizard extends LitElement {
         .step-dot {
           width: 32px;
           height: 32px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -1256,7 +1256,7 @@ class SberWizard extends LitElement {
         .error-banner {
           padding: 10px 14px;
           margin-bottom: 12px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: color-mix(in srgb, var(--error-color, #f44336) 12%, transparent);
           color: var(--error-color, #f44336);
           font-size: 13px;
@@ -1282,7 +1282,7 @@ class SberWizard extends LitElement {
           align-items: center;
           justify-content: center;
           padding: 14px 8px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           cursor: pointer;
           border: 2px solid var(--divider-color, #e0e0e0);
           transition:
@@ -1340,7 +1340,7 @@ class SberWizard extends LitElement {
         .representation-info:focus-visible {
           outline: 2px solid var(--primary-color);
           outline-offset: 2px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
         }
 
         .device-list {
@@ -1351,7 +1351,7 @@ class SberWizard extends LitElement {
 
         .device-card {
           border: 1px solid var(--divider-color, #e0e0e0);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: var(--card-background-color, #fff);
           transition: border-color 0.15s;
           overflow-wrap: anywhere;
@@ -1376,7 +1376,7 @@ class SberWizard extends LitElement {
           gap: 8px;
           padding: 12px 14px;
           border: 0;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: none;
           text-align: start;
           font: inherit;
@@ -1494,7 +1494,7 @@ class SberWizard extends LitElement {
           gap: 8px;
           padding: 8px 6px;
           font-size: 14px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           cursor: pointer;
         }
         .primary-option.selected {
@@ -1519,7 +1519,7 @@ class SberWizard extends LitElement {
         .link-role {
           display: inline-block;
           padding: 1px 6px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           font-size: 11px;
           font-weight: 500;
           background: color-mix(in srgb, var(--primary-color) 15%, transparent);
@@ -1541,7 +1541,7 @@ class SberWizard extends LitElement {
         .origin-chip {
           font-size: 10px;
           padding: 1px 6px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           background: var(--secondary-background-color, #eee);
           color: var(--secondary-text-color);
         }
@@ -1550,7 +1550,7 @@ class SberWizard extends LitElement {
         .summary-block {
           padding: 12px 14px;
           margin-bottom: 16px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: var(--secondary-background-color, #f5f5f5);
           font-size: 13px;
         }
@@ -1568,7 +1568,7 @@ class SberWizard extends LitElement {
           font-size: 12px;
           background: var(--card-background-color, #fff);
           padding: 1px 4px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
         }
 
         .hint-inline {
@@ -1580,7 +1580,7 @@ class SberWizard extends LitElement {
         .primary-form {
           background: var(--secondary-background-color, #f5f5f5);
           padding: 12px 14px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           margin-bottom: 12px;
         }
         .primary-form.compact .field {
@@ -1637,7 +1637,7 @@ class SberWizard extends LitElement {
         .primary-form-header code {
           background: var(--card-background-color, #fff);
           padding: 2px 6px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
         }
 
         .field {
@@ -1654,7 +1654,7 @@ class SberWizard extends LitElement {
           width: 100%;
           padding: 8px 12px;
           border: 1px solid var(--divider-color, #ccc);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           font-size: 13px;
           background: var(--card-background-color, #fff);
           color: var(--primary-text-color);
@@ -1687,7 +1687,7 @@ class SberWizard extends LitElement {
         .outcome {
           font-size: 12px;
           padding: 4px 8px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           margin-bottom: 8px;
         }
         .outcome-ok {

@@ -265,7 +265,7 @@ class DeckNowPlaying extends LitElement {
         color: rgba(255, 255, 255, 0.82);
         padding: 2px 6px;
         border: 1px solid rgba(255, 255, 255, 0.3);
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         white-space: nowrap;
       }
 
@@ -285,7 +285,7 @@ class DeckNowPlaying extends LitElement {
       .rail {
         position: relative;
         height: 4px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         background: rgba(255, 255, 255, 0.24);
       }
       .fill {
@@ -293,7 +293,7 @@ class DeckNowPlaying extends LitElement {
         left: 0;
         top: 0;
         bottom: 0;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         background: #fff;
       }
       .knob {
@@ -301,7 +301,7 @@ class DeckNowPlaying extends LitElement {
         top: 50%;
         width: 13px;
         height: 13px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         background: #fff;
         transform: translate(-50%, -50%) scale(0);
         box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);

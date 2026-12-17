@@ -20,6 +20,7 @@ export class SberhomeSpeakerSettings extends Localized(LitElement) {
   static get properties() {
     return {
       hass: { attribute: false },
+      settingsSerial: {attribute:false},
       serial: { attribute: false }, // фильтр по одной колонке; null = все
       _data: { state: true },
       _loading: { state: true },
@@ -330,7 +331,8 @@ export class SberhomeSpeakerSettings extends Localized(LitElement) {
       return html`${toolbar}<div class="empty warn"><p>${t.noSettings}</p></div>`;
     }
     let devices = data.devices || [];
-    if (this.serial) devices = devices.filter((d) => d.serial === this.serial);
+    const settingsSerial=this.settingsSerial||this.serial;
+    if (settingsSerial) devices = devices.filter((d) => d.serial === settingsSerial);
     if (!devices.length) {
       return html`${toolbar}<div class="empty"><p>${t.noSettings}</p></div>`;
     }
@@ -436,6 +438,10 @@ export class SberhomeSpeakerSettings extends Localized(LitElement) {
                 .step=${b.step ?? 1}
                 .value=${String(b.state)}
                 ?disabled=${!editable}
+                @input=${e=>{
+                  const gain=e.target.previousElementSibling;
+                  gain.textContent=(e.target.valueAsNumber>0?'+':'')+e.target.value;
+                }}
                 @change=${(e) => this._setNumber(b.entity_id, Number(e.target.value))}
               />
               <span class="eq-freq">${this._fmtFreq(b.eq_frequency)}</span>
@@ -501,23 +507,23 @@ export class SberhomeSpeakerSettings extends Localized(LitElement) {
       css`
         :host { display: block; }
         .audio-output { margin-bottom: 20px; color: var(--primary-text-color); }
-        .audio-device { padding: 16px; border: 1px solid var(--divider-color, #ddd); border-radius: 0; margin-bottom: 10px; }
+        .audio-device { padding: 16px; border: 1px solid var(--divider-color, #ddd); border-radius: var(--ss-radius, 4px); margin-bottom: 10px; }
         .audio-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
         .audio-title { font-size: 16px; font-weight: 500; }
-        .audio-beta { font-size: 11px; font-weight: 500; color: var(--secondary-text-color); border: 1px solid var(--divider-color, #ddd); border-radius: 0; padding: 1px 5px; vertical-align: middle; margin-inline-start: 4px; }
+        .audio-beta { font-size: 11px; font-weight: 500; color: var(--secondary-text-color); border: 1px solid var(--divider-color, #ddd); border-radius: var(--ss-radius, 4px); padding: 1px 5px; vertical-align: middle; margin-inline-start: 4px; }
         .audio-description, .audio-status, .audio-output p { font-size: 13px; line-height: 1.5; color: var(--secondary-text-color); }
         .audio-description { margin-top: 4px; max-width: 60ch; }
         .audio-status { margin-top: 12px; }
         .audio-output .audio-failure { color: var(--error-color, #db4437); }
         .audio-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-        .audio-action { padding: 8px 12px; min-height: 40px; border: 0; border-radius: 0; background: var(--secondary-background-color, #f0f0f0); color: var(--primary-color, #03a9f4); font: inherit; font-size: 14px; cursor: pointer; }
+        .audio-action { padding: 8px 12px; min-height: 40px; border: 0; border-radius: var(--ss-radius, 4px); background: var(--secondary-background-color, #f0f0f0); color: var(--primary-color, #03a9f4); font: inherit; font-size: 14px; cursor: pointer; }
         .audio-action:disabled { color: var(--disabled-text-color, #888); cursor: default; opacity: 0.65; }
         .audio-action:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 2px; }
         .wrap { display: flex; flex-direction: column; gap: 12px; }
         .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
         .refresh {
           padding: 6px 14px; font-size: 13px; border: 1px solid var(--divider-color, #ccc);
-          border-radius: 0; background: var(--card-background-color, white);
+          border-radius: var(--ss-radius, 4px); background: var(--card-background-color, white);
           color: var(--primary-text-color); cursor: pointer;
         }
         .refresh:disabled { opacity: 0.5; cursor: default; }
@@ -525,7 +531,7 @@ export class SberhomeSpeakerSettings extends Localized(LitElement) {
         .dump-error { flex-basis: 100%; font-size: 12px; color: var(--error-color, #db4437); }
         .card {
           padding: 14px; border: 1px solid var(--divider-color, #ddd);
-          border-radius: 0; background: var(--card-background-color, white);
+          border-radius: var(--ss-radius, 4px); background: var(--card-background-color, white);
         }
         .card-header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
         .name { font-weight: 600; font-size: 15px; }
@@ -538,10 +544,10 @@ export class SberhomeSpeakerSettings extends Localized(LitElement) {
         .val { color: var(--secondary-text-color, #666); font-variant-numeric: tabular-nums; }
         .numctl { display: flex; align-items: center; gap: 10px; }
         .numctl input[type="range"] { width: 130px; accent-color: var(--primary-color, #03a9f4); }
-        .pill { border: 1px solid var(--divider-color, #ccc); background: var(--secondary-background-color, #f0f0f0); color: var(--secondary-text-color, #666); border-radius: 0; padding: 4px 14px; font-size: 12px; cursor: pointer; }
+        .pill { border: 1px solid var(--divider-color, #ccc); background: var(--secondary-background-color, #f0f0f0); color: var(--secondary-text-color, #666); border-radius: var(--ss-radius-sm, 3px); padding: 4px 14px; font-size: 12px; cursor: pointer; }
         .pill.on { background: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); color: #fff; }
         .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-        .chip { border: 1px solid var(--divider-color, #ccc); background: transparent; color: var(--secondary-text-color, #666); border-radius: 0; padding: 5px 12px; font-size: 12px; cursor: pointer; }
+        .chip { border: 1px solid var(--divider-color, #ccc); background: transparent; color: var(--secondary-text-color, #666); border-radius: var(--ss-radius-sm, 3px); padding: 5px 12px; font-size: 12px; cursor: pointer; }
         .chip.active { background: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); color: #fff; }
         /* Визуальный эквалайзер */
         .eq { display: flex; gap: 8px; margin-top: 12px; }
@@ -565,13 +571,13 @@ export class SberhomeSpeakerSettings extends Localized(LitElement) {
         .eq-gain.neg { color: var(--error-color, #c62828); }
         .eq-slider {
           writing-mode: vertical-lr; direction: rtl;   /* стандартный вертикальный слайдер */
-          width: 10px; height: 96px; accent-color: var(--primary-color, #03a9f4);
+          width: min(100%, 32px); height: clamp(110px, 20vh, 185px); accent-color: var(--primary-color, #03a9f4);
           cursor: pointer;
         }
         .eq-slider:disabled { cursor: default; opacity: 0.7; }
         .eq-freq { font-size: 9px; color: var(--secondary-text-color, #999); white-space: nowrap; }
-        select { padding: 5px 8px; font-size: 13px; border: 1px solid var(--divider-color, #ccc); border-radius: 0; background: var(--card-background-color, white); color: var(--primary-text-color); }
-        .empty { padding: 24px; text-align: center; color: var(--secondary-text-color, #888); border: 1px dashed var(--divider-color, #ddd); border-radius: 0; }
+        select { padding: 5px 8px; font-size: 13px; border: 1px solid var(--divider-color, #ccc); border-radius: var(--ss-radius, 4px); background: var(--card-background-color, white); color: var(--primary-text-color); }
+        .empty { padding: 24px; text-align: center; color: var(--secondary-text-color, #888); border: 1px dashed var(--divider-color, #ddd); border-radius: var(--ss-radius, 4px); }
         .empty.warn { border-color: var(--warning-color, #e5a000); color: var(--primary-text-color); }
       `,
       mobileBase,

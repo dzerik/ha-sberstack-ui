@@ -79,7 +79,7 @@ class StackTrackRow extends LitElement {
         align-items: center;
         gap: 12px;
         padding: 8px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         border-left: 2px solid transparent;
         cursor: pointer;
         user-select: none; /* текст не должен «съедать» одиночный тап */
@@ -126,7 +126,7 @@ class StackTrackRow extends LitElement {
         position: relative;
         width: 40px;
         height: 40px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         overflow: hidden;
         background: var(--sb-elev-2, var(--_tint));
       }
@@ -226,7 +226,7 @@ class StackTrackRow extends LitElement {
         letter-spacing: 0.02em;
         color: var(--sb-ink-faint, var(--_secondary));
         border: 1px solid var(--sb-line, var(--_line));
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         padding: 2px 4px;
       }
 
@@ -251,7 +251,7 @@ class StackTrackRow extends LitElement {
       .eq span {
         flex: 1;
         background: var(--sb-accent, var(--_accent));
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         transform-origin: bottom;
         animation: eq 1s ease-in-out infinite;
       }

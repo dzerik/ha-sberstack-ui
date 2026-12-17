@@ -48,12 +48,12 @@ export class SberhomeAutomationsView extends Localized(LitElement) {
       .state-row small { display: block; color: var(--sh-muted); font-size: 12px; }
       .state-row:enabled:hover { color: var(--sh-accent); }
       .track {
-        flex: none; width: 34px; height: 20px; padding: 3px; border-radius: 0;
+        flex: none; width: 34px; height: 20px; padding: 3px; border-radius: var(--ss-radius, 4px);
         background: var(--sh-muted);
       }
       .track::before {
         content: ""; display: block; width: 14px; height: 14px;
-        border-radius: 0; background: var(--sh-surface);
+        border-radius: var(--ss-radius, 4px); background: var(--sh-surface);
       }
       .state-row[aria-checked="true"] .track { background: var(--sh-accent); }
       .state-row[aria-checked="true"] .track::before { margin-inline-start: auto; }

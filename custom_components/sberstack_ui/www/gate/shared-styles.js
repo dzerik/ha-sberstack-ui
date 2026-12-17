@@ -23,7 +23,7 @@ export const buttonStyles = css`
     gap: 6px;
     padding: 8px 16px;
     border: none;
-    border-radius: 0;
+    border-radius: var(--ss-radius-sm, 3px);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
@@ -80,7 +80,7 @@ export const dialogStyles = css`
   }
   .dialog {
     background: var(--card-background-color, #fff);
-    border-radius: 0;
+    border-radius: var(--ss-radius, 4px);
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
     display: flex;
     flex-direction: column;
@@ -105,7 +105,7 @@ export const dialogStyles = css`
     cursor: pointer;
     color: var(--secondary-text-color);
     padding: 4px 8px;
-    border-radius: 0;
+    border-radius: var(--ss-radius-sm, 3px);
   }
   .close-btn:hover {
     background: var(--secondary-background-color, #eee);
@@ -160,7 +160,7 @@ export const codeSurfaceStyles = css`
   .code-surface {
     background: #1e1e1e;
     color: #d4d4d4;
-    border-radius: 0;
+    border-radius: var(--ss-radius, 4px);
     padding: 10px 12px;
     font-family: 'Fira Code', 'Consolas', 'Monaco', monospace;
     font-size: 12px;

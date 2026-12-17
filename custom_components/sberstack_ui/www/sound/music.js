@@ -1,4 +1,4 @@
-/** Точный адрес каталога Звука и адрес HA используются и в YAML, и для запуска. */
+/** Точный адрес каталога Zvuk и адрес HA используются и в YAML, и для запуска. */
 export function musicItem(item, kind = item.pt || item.kind || 'track') {
   const id = String(item.id ?? item.track_id ?? '');
   if (

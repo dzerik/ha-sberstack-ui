@@ -99,7 +99,7 @@ export const groups = [
     'Звук колонки',
     'sberstack-speaker',
     'Связывать устройства по проверенному идентификатору. SBoom управляет колонкой, SberHome предоставляет эквалайзер. Профили требуют отдельного переноса.',
-    'sboom-equalizer sboom-bluetooth sberhome-speaker-settings sberstack-house-speaker-settings sberhome-eq-profiles sberstack-house-eq-profiles sberstack-speaker',
+    'sboom-equalizer sboom-bluetooth sberstack-speaker-hardware sberstack-bluetooth sberhome-speaker-settings sberstack-house-speaker-settings sberhome-eq-profiles sberstack-house-eq-profiles sberstack-speaker',
   ),
   group(
     'frame',

@@ -33,7 +33,7 @@ export const styles = css`
     width: clamp(70px, 30cqw, 148px);
     aspect-ratio: 1;
     object-fit: cover;
-    border-radius: 0;
+    border-radius: var(--ss-radius, 4px);
     display: grid;
     place-items: center;
     flex: none;
@@ -45,7 +45,7 @@ export const styles = css`
     isolation: isolate;
     overflow: hidden;
     padding: clamp(15px, 5cqw, 24px);
-    border-radius: 0;
+    border-radius: var(--ss-radius, 4px);
     background: linear-gradient(130deg, #22545a, #112432 85%);
     color: white;
   }
@@ -97,7 +97,7 @@ export const styles = css`
   .controls button {
     width: 44px;
     height: 44px;
-    border-radius: 0;
+    border-radius: var(--ss-radius-sm, 3px);
     display: grid;
     place-items: center;
     padding: 0;

@@ -11,6 +11,7 @@ const profiles = { day: 'День', night: 'Ночь', kids: 'Дети' };
 const eventLabels = { alarm: 'Будильник', timer: 'Таймер', reminder: 'Напоминание', sleep: 'Сон' };
 const sections = {
   sleep: ['Сон', 'M20 14a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z'],
+  favorites: ['Избранное SBoom', ''],
   volume: ['Профили', 'M4 13v-2m4 7V6m4 15V3m4 15V6m4 7v-2'],
   speech: ['Речь', 'M5 18H3V5h18v13h-9l-5 4v-4zM7 10h10m-10 4h6'],
   status: ['Связь', 'M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 3v.2'],
@@ -28,6 +29,7 @@ class StackTools extends LitElement {
   static get properties() {
     return {
       hass: { attribute: false },
+      resume: { attribute: false },
       state: { attribute: false },
       tools: { attribute: false },
       targets: { attribute: false },
@@ -75,6 +77,7 @@ class StackTools extends LitElement {
       this._open = this._uid = this._cloud = null;
       this._text = this._error = '';
     }
+    if (changed.has('resume') && this.resume?.kind === 'favorites') this._open = 'favorites';
     if (changed.has('tools')) this._tick();
   }
 
@@ -142,10 +145,12 @@ class StackTools extends LitElement {
                   html` <li>
                     <div>
                       ${label(e)}${
-            this.pairId && e.entry_id
-              ? html`<small> ${this._speakers.find((s) => s.entry_id === e.entry_id)?.label} </small>`
-              : nothing
-          }
+                        this.pairId && e.entry_id
+                          ? html`<small>
+                              ${this._speakers.find((s) => s.entry_id === e.entry_id)?.label}
+                            </small>`
+                          : nothing
+                      }
                     </div>
                     <time datetime=${e.at}
                       >${this._time(e)}
@@ -206,15 +211,15 @@ class StackTools extends LitElement {
       <h3>${timer ? 'Пауза через ' + this._time(timer) : 'Таймер сна'}</h3>
       <div class="line">
         ${[15, 30, 45, 60].map(
-        (minutes) =>
-          html` <button
-            class="action"
-            ?disabled=${this._busy || !this.state.connected}
-            @click=${() => this._run(() => this.saveTools({ minutes }), 'Пауза через ' + minutes + ' мин')}
-          >
-            ${minutes} мин
-          </button>`,
-      )}
+          (minutes) =>
+            html` <button
+              class="action"
+              ?disabled=${this._busy || !this.state.connected}
+              @click=${() => this._run(() => this.saveTools({ minutes }), 'Пауза через ' + minutes + ' мин')}
+            >
+              ${minutes} мин
+            </button>`,
+        )}
       </div>
       ${
         timer
@@ -258,30 +263,30 @@ class StackTools extends LitElement {
       ${
         this._draft
           ? html` ${Object.entries(profiles).map(
-          ([key, title]) =>
-            html`<label class="level"
-              >${title}
-              <input
-                type="range"
-                min="0"
-                max="100"
-                aria-label=${title}
-                .value=${String(levels[key])}
-                ?disabled=${this._busy}
-                @input=${(e) => {
-              this._draft = { ...levels, [key]: Number(e.target.value) };
-            }}
-              />
-              <output>${levels[key]}%</output>
-            </label>`,
-        )}
+                ([key, title]) =>
+                  html`<label class="level"
+                    >${title}
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      aria-label=${title}
+                      .value=${String(levels[key])}
+                      ?disabled=${this._busy}
+                      @input=${(e) => {
+                  this._draft = { ...levels, [key]: Number(e.target.value) };
+                }}
+                    />
+                    <output>${levels[key]}%</output>
+                  </label>`,
+              )}
               <div class="line">
                 <button
                   class="action"
                   ?disabled=${this._busy}
                   @click=${() => {
-            this._draft = null;
-          }}
+                    this._draft = null;
+                  }}
                 >
                   Отмена
                 </button>
@@ -289,30 +294,30 @@ class StackTools extends LitElement {
                   class="action"
                   ?disabled=${this._busy}
                   @click=${() =>
-            this._run(async () => {
-              if (await this.saveTools({ profiles: levels })) this._draft = null;
-            }, 'Профили сохранены')}
+                    this._run(async () => {
+                      if (await this.saveTools({ profiles: levels })) this._draft = null;
+                    }, 'Профили сохранены')}
                 >
                   Сохранить
                 </button>
               </div>`
           : html` <div class="line">
                 ${Object.entries(profiles).map(
-          ([key, title]) =>
-            html` <button
-              aria-pressed=${String(levels[key] === this.state.state?.volume_percent)}
-              ?disabled=${this._busy || !enabled}
-              @click=${() => this._run(() => this._volume(levels[key]), 'Громкость ' + levels[key] + '%')}
-            >
-              ${title}<small>${levels[key]}%</small>
-            </button>`,
-        )}
+                  ([key, title]) =>
+                    html` <button
+                      aria-pressed=${String(levels[key] === this.state.state?.volume_percent)}
+                      ?disabled=${this._busy || !enabled}
+                      @click=${() => this._run(() => this._volume(levels[key]), 'Громкость ' + levels[key] + '%')}
+                    >
+                      ${title}<small>${levels[key]}%</small>
+                    </button>`,
+                )}
               </div>
               <button
                 class="action wide"
                 @click=${() => {
-          this._draft = { ...levels };
-        }}
+                  this._draft = { ...levels };
+                }}
               >
                 Настроить уровни
               </button>`
@@ -357,20 +362,20 @@ class StackTools extends LitElement {
               aria-label="Колонка для озвучивания"
               ?disabled=${this._busy}
               @change=${(e) => {
-          this._uid = e.target.value;
-        }}
+                this._uid = e.target.value;
+              }}
             >
               <option value="" ?selected=${!this._uid}>Выберите один канал</option>
               ${this._speakers.map((s) => {
-          const endpoint = this._cloud.find((d) => d.entry_id === s.entry_id);
-          return html`<option
-            value=${endpoint?.uid || ''}
-            ?disabled=${!endpoint?.available}
-            ?selected=${!!this._uid && this._uid === endpoint?.uid}
-          >
-            ${s.label}
-          </option>`;
-        })}
+                const endpoint = this._cloud.find((d) => d.entry_id === s.entry_id);
+                return html`<option
+                  value=${endpoint?.uid || ''}
+                  ?disabled=${!endpoint?.available}
+                  ?selected=${!!this._uid && this._uid === endpoint?.uid}
+                >
+                  ${s.label}
+                </option>`;
+              })}
             </select>`
           : html`<small>${this._speakers[0]?.label}</small>`
       }
@@ -432,6 +437,30 @@ class StackTools extends LitElement {
       } `;
   }
 
+  _favorites() {
+    const items = this.tools.favorites;
+    if (!items.length)
+      return html`<small>Откройте действия у трека, артиста или альбома и выберите «В избранное».</small>`;
+    return html`${items.map(
+      (item) =>
+        html`<div class="pins">
+          <button
+            class="action"
+            ?disabled=${this._busy}
+            @click=${() => this.dispatchEvent(new CustomEvent('saved-play', { detail: item }))}
+          >
+            ${item.title}
+          </button>
+          <button
+            class="action"
+            aria-label=${'Действия · ' + item.title}
+            @click=${() => this.dispatchEvent(new CustomEvent('saved-actions', { detail: item }))}
+          >
+            …
+          </button>
+        </div>`,
+    )}`;
+  }
   _quickPlay(item) {
     const scope = this._scope;
     const target = targetFields(this.entryId, this.pairId);
@@ -464,32 +493,34 @@ class StackTools extends LitElement {
       >
         <section slot=${this._open || 'sleep'}>
           ${
-           !this._open || this._open === 'sleep'
-             ? this._sleep()
-             : this._open === 'volume'
-               ? this._profiles()
-               : this._open === 'speech'
-                 ? this._speech()
-                 : this._status()
-         }
+            !this._open || this._open === 'sleep'
+              ? this._sleep()
+              : this._open === 'favorites'
+                ? this._favorites()
+                : this._open === 'volume'
+                  ? this._profiles()
+                  : this._open === 'speech'
+                    ? this._speech()
+                    : this._status()
+          }
         </section>
       </sberstack-tabs>
       ${
         pinned.length
           ? html`<div class="pins" role="group" aria-label="Быстрый запуск">
               ${pinned.map((item) => {
-          const data = playData(item, this.tools.device_id);
-          return html`<button
-            class="action"
-            ?disabled=${this._busy || !data || !this.state.connected}
-            aria-label=${'Запустить ' + item.title}
-            title=${item.title}
-            @click=${() => this._run(() => this._quickPlay(item), 'Команда принята')}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z" /></svg>
-            <span class="ellipsis">${item.title}</span>
-          </button>`;
-        })}
+                const data = playData(item, this.tools.device_id);
+                return html`<button
+                  class="action"
+                  ?disabled=${this._busy || !data || !this.state.connected}
+                  aria-label=${'Запустить ' + item.title}
+                  title=${item.title}
+                  @click=${() => this._run(() => this._quickPlay(item), 'Команда принята')}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z" /></svg>
+                  <span class="ellipsis">${item.title}</span>
+                </button>`;
+              })}
             </div>`
           : nothing
       }
@@ -517,7 +548,7 @@ class StackTools extends LitElement {
           font: inherit;
           box-sizing: border-box;
           border: 0;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           min-height: 42px;
         }
         button {
@@ -626,7 +657,7 @@ class StackTools extends LitElement {
           flex: none;
           width: 7px;
           height: 7px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           background: var(--_secondary);
         }
         .connections .online::before {

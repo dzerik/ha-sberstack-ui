@@ -231,7 +231,7 @@ class SberSettings extends LitElement {
         }
         .card {
           background: var(--ha-card-background, var(--card-background-color, #fff));
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 20px 24px;
           margin-bottom: 16px;
           box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0, 0, 0, 0.1));
@@ -267,7 +267,7 @@ class SberSettings extends LitElement {
           width: 120px;
           padding: 6px 10px;
           border: 1px solid var(--divider-color, #ccc);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           font-size: 14px;
           background: var(--card-background-color, #fff);
           color: var(--primary-text-color);
@@ -298,7 +298,7 @@ class SberSettings extends LitElement {
           right: 0;
           bottom: 0;
           background: var(--divider-color, #ccc);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           transition: 0.2s;
         }
         .toggle .slider::before {
@@ -309,7 +309,7 @@ class SberSettings extends LitElement {
           left: 3px;
           bottom: 3px;
           background: white;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           transition: 0.2s;
         }
         .toggle input:checked + .slider {
@@ -327,7 +327,7 @@ class SberSettings extends LitElement {
         button {
           padding: 8px 20px;
           border: none;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 14px;
           cursor: pointer;
           font-weight: 500;

@@ -197,7 +197,7 @@ class SberHomeValidationView extends Localized(LitElement) {
       .summary { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
       .chip {
         padding: 2px 10px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         font-size: 0.75em;
         font-weight: 600;
       }
@@ -226,7 +226,7 @@ class SberHomeValidationView extends Localized(LitElement) {
       .badge {
         display: inline-block;
         padding: 1px 8px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         font-size: 0.7em;
         font-weight: 600;
         text-transform: uppercase;

@@ -32,7 +32,7 @@ export function registerKit({ LitElement, html, css, nothing, base, controls, de
             margin: 0;
             max-width: min(100%, 520px);
             padding: 14px 18px;
-            border-radius: 0;
+            border-radius: var(--ss-radius, 4px);
             border: 1px solid var(--_line);
             border-left: 4px solid var(--_accent);
             box-shadow: 0 6px 24px #0002;
@@ -175,7 +175,7 @@ export function registerKit({ LitElement, html, css, nothing, base, controls, de
             gap: 8px;
           }
           pre {
-            border-radius: 0;
+            border-radius: var(--ss-radius, 4px);
             background: var(--_tint);
             padding: 14px;
             max-width: 100%;
@@ -203,17 +203,17 @@ export function registerKit({ LitElement, html, css, nothing, base, controls, de
           <pre id="payload" aria-label=${this.label || 'JSON'} tabindex="0">
 ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
           ${
-    more > 0
-      ? html`<button
-          type="button"
-          aria-controls="payload"
-          aria-expanded=${String(!!this.expanded)}
-          @click=${() => (this.expanded = !this.expanded)}
-        >
-          ${this.expanded ? (ru(this) ? 'Свернуть' : 'Collapse') : ru(this) ? 'Показать ещё ' + more : 'Show ' + more + ' more'}
-        </button>`
-      : nothing
-  }`;
+            more > 0
+              ? html`<button
+                  type="button"
+                  aria-controls="payload"
+                  aria-expanded=${String(!!this.expanded)}
+                  @click=${() => (this.expanded = !this.expanded)}
+                >
+                  ${this.expanded ? (ru(this) ? 'Свернуть' : 'Collapse') : ru(this) ? 'Показать ещё ' + more : 'Show ' + more + ' more'}
+                </button>`
+              : nothing
+          }`;
       }
     },
   );
@@ -225,6 +225,7 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
         hass: { attribute: false },
         label: {},
         target: {},
+        requestKey: { attribute: false },
         message: {},
         disabled: { type: Boolean },
       };
@@ -237,7 +238,7 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
             border: 1px solid var(--_line);
             color: inherit;
             background: var(--_surface);
-            border-radius: 0;
+            border-radius: var(--ss-radius, 4px);
             padding: 22px;
           }
           dialog::backdrop {
@@ -254,6 +255,8 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
       willUpdate(changed) {
         if (
           changed.has('target') ||
+          changed.has('requestKey') ||
+          changed.has('message') ||
           changed.has('label') ||
           this.disabled ||
           (changed.get('hass')?.user?.id !== this.hass?.user?.id && changed.has('hass'))
@@ -265,7 +268,13 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
         super.disconnectedCallback();
       }
       confirm() {
-        if (!this.dialog.open || this.disabled || this.requested !== this.target) return;
+        if (
+          !this.dialog.open ||
+          this.disabled ||
+          this.requested !== this.target ||
+          this.requestedKey !== this.requestKey
+        )
+          return;
         this.dialog.close();
         this.dispatchEvent(
           new CustomEvent('sberstack-confirm', {
@@ -281,6 +290,7 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
             ?disabled=${this.disabled || !this.target}
             @click=${() => {
               this.requested = this.target;
+              this.requestedKey = this.requestKey;
               this.dialog.showModal();
             }}
           >
@@ -332,7 +342,7 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
             display: block;
             width: 9px;
             height: 9px;
-            border-radius: 0;
+            border-radius: var(--ss-radius, 4px);
             background: var(--warning-color, #ba7204);
           }
           span.ok::before {

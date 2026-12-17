@@ -96,7 +96,7 @@ test("stereo pair onboarding uses real links and separate speech targets", async
     window.modal = document.createElement("sberstack-house-device-modal");
     window.soundCalls = [];
     picker.hass = modal.hass = {
-      language: "en", areas: {},
+      language: "en", areas: {}, user: { id: "owner", is_admin: true },
       callService(...args) { soundCalls.push(args); },
       async callWS(request) {
         if (request.type === "sberhome/staros/list") {

@@ -115,7 +115,7 @@ class SberHomeDevicePicker extends Localized(LitElement) {
       table {
         width: 100%; border-collapse: collapse;
         background: var(--card-background-color);
-        border-radius: 0; overflow: hidden;
+        border-radius: var(--ss-radius, 4px); overflow: hidden;
       }
       th, td {
         padding: 10px 12px; text-align: left;
@@ -140,7 +140,7 @@ class SberHomeDevicePicker extends Localized(LitElement) {
       }
       .device-link:hover { text-decoration: underline; }
       .badge {
-        display: inline-block; padding: 2px 8px; border-radius: 0;
+        display: inline-block; padding: 2px 8px; border-radius: var(--ss-radius-sm, 3px);
         font-size: 12px; background: var(--secondary-background-color);
         color: var(--secondary-text-color);
       }
@@ -161,7 +161,7 @@ class SberHomeDevicePicker extends Localized(LitElement) {
       .device-icon {
         width: 36px;
         height: 36px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         object-fit: contain;
         background: var(--primary-background-color);
         display: flex;
@@ -201,7 +201,7 @@ class SberHomeDevicePicker extends Localized(LitElement) {
         }
         table {
           background: transparent;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           overflow: visible;
         }
         tbody tr {
@@ -212,7 +212,7 @@ class SberHomeDevicePicker extends Localized(LitElement) {
           padding: 12px;
           margin-bottom: 8px;
           border: 1px solid var(--divider-color, #e0e0e0);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: var(--card-background-color, #fff);
           position: relative;
         }

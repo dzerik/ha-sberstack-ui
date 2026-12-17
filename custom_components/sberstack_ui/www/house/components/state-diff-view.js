@@ -239,7 +239,7 @@ class SberHomeStateDiffView extends Localized(LitElement) {
       }
       .group {
         border: 1px solid var(--divider-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         background: var(--primary-background-color);
         overflow: hidden;
       }
@@ -273,7 +273,7 @@ class SberHomeStateDiffView extends Localized(LitElement) {
         background: var(--secondary-background-color);
         color: var(--secondary-text-color);
         padding: 1px 8px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-size: 0.75em;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
@@ -309,7 +309,7 @@ class SberHomeStateDiffView extends Localized(LitElement) {
       }
       .source {
         padding: 1px 8px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-size: 0.7em;
         font-weight: 600;
         text-transform: uppercase;
@@ -335,7 +335,7 @@ class SberHomeStateDiffView extends Localized(LitElement) {
         background: var(--secondary-background-color);
         color: var(--secondary-text-color);
         padding: 1px 8px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         font-size: 0.7em;
         text-transform: uppercase;
         font-weight: 600;

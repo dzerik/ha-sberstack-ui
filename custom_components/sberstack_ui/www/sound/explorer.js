@@ -2,6 +2,7 @@
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, base, icon, define, nothing } = await import('../ui.js' + version);
 const { playbackFor } = await import('../card-config.js' + version);
+const { recordSource } = await import('../outputs.js' + version);
 const { musicItem } = await import('./music.js' + version);
 await Promise.all(
   ['./track-row', './tile', './actions', './zvuk-actions', './account'].map(
@@ -15,10 +16,10 @@ const groups = { artist: 'artists', release: 'releases', track: 'tracks', playli
 const labels = { artist: 'Исполнитель', release: 'Альбом', playlist: 'Плейлист' };
 const errors = {
   expired: 'Обновите профиль в «Библиотеке».',
-  not_connected: 'Подключите профиль Звука в «Библиотеке».',
+  not_connected: 'Подключите профиль Zvuk в «Библиотеке».',
   unauthorized: 'Нет доступа к плееру.',
   queue_changed: 'Очередь изменилась. Повторите действие.',
-  unsupported_player: 'Плеер не поддерживает воспроизведение из Звука.',
+  unsupported_player: 'Плеер не поддерживает воспроизведение из Zvuk.',
   invalid_args: 'Проверьте ссылку или ID трека.',
 };
 
@@ -206,7 +207,7 @@ class Explorer extends LitElement {
   async _search(query, typing) {
     if (ID.test(query)) return { tracks: [{ id: query, title: 'Трек №' + query }] };
     if (LINK.test(query)) {
-      if (!this.modules.zvuk) return { tracks: [{ url: query, title: 'Включить по ссылке Звука' }] };
+      if (!this.modules.zvuk) return { tracks: [{ url: query, title: 'Включить по ссылке Zvuk' }] };
       const item = await this.hass.callWS({ type: 'zvuk/music', action: 'resolve', url: query });
       const type = item?.pt || item?.type;
       if (!groups[type] || !ID.test(item.id)) throw Error('link');
@@ -263,7 +264,7 @@ class Explorer extends LitElement {
       })
       .catch(() => {
         view.error = LINK.test(view.query?.trim())
-          ? 'Не удалось открыть ссылку Звука.'
+          ? 'Не удалось открыть ссылку Zvuk.'
           : 'Не удалось загрузить каталог.';
       })
       .finally(() => {
@@ -329,8 +330,51 @@ class Explorer extends LitElement {
     this._run(() => this._play(item, kind), 'Запрос на воспроизведение отправлен');
   }
 
+  async returnTo(source) {
+    if (!this._view) return;
+    const { kind, id, title, query, track } = source;
+    const index = this._stack.findLastIndex(
+      (v) =>
+        v.kind === kind &&
+        (kind === 'search' ? v.query?.trim() === query : kind === 'discover' || String(v.item?.id) === id),
+    );
+    if (index >= 0) {
+      clearTimeout(this._debounce);
+      this._stack.length = index + 1;
+      this._menu = null;
+      this._query = this._view.query || '';
+      this.requestUpdate();
+    } else if (kind === 'search') {
+      this._navigate({ kind, query }, this._view.kind === 'search');
+      await this._load(this._view);
+    } else this._open({ type: kind, id, title });
+    const view = this._view;
+    await view.pending;
+    if (view !== this._view) return;
+    await this.updateComplete;
+    const row = [...this.renderRoot.querySelectorAll('sberstack-sound-track-row')].find(
+      (el) => String(el.track?.id ?? el.track?.track_id) === track,
+    );
+    row?.scrollIntoView({ block: 'nearest' });
+  }
+
   async _play(item, kind = 'track') {
     if (!this._canPlay) return;
+    const { entity, hass, _view: view } = this;
+    const track = String(item.id ?? item.track_id ?? '');
+    const query = LINK.test(view.query?.trim()) ? track : view.query?.trim();
+    const title =
+      view.kind === 'search' ? 'Поиск · ' + query : view.data?.title || view.item?.title || 'Подборки Zvuk';
+    const result = await this._sendPlay(item, kind);
+    if (result?.success === false) throw Error('play');
+    if (hass.user?.id === this.hass.user?.id)
+      recordSource(
+        this,
+        { section: 'catalog', kind: view.kind, title, query, id: view.item?.id, track, song: item.title },
+        entity,
+      );
+  }
+  async _sendPlay(item, kind) {
     const player = this.entity;
     const id = String(item.id ?? item.track_id);
     const extra = this.transcode && !this._native ? { transcode: true } : {};
@@ -348,6 +392,45 @@ class Explorer extends LitElement {
       ...(item.url ? { url: item.url } : { kind, content_id: id }),
     });
     if (result?.success === false) throw Error('play');
+  }
+
+  _mix(item, kind) {
+    if (!this._canPlay) return;
+    const seed = String(item.id ?? item.track_id);
+    if (!ID.test(seed)) return;
+    this._run(async (current) => {
+      let ids;
+      if (this._native) {
+        const result = await this.hass.callWS({
+          type: 'sboom/radio',
+          action: 'start',
+          ...this._target,
+          kind,
+          seed,
+        });
+        ids = result.tracks?.map((t) => t.id ?? t.track_id);
+      } else {
+        const result = await this.hass.callWS({ type: 'zvuk/music', action: 'radio', kind, seed });
+        if (!current()) return;
+        ids = result.tracks.map((t) => String(t.id));
+        if (!ids.length) throw Error('empty');
+        await this.hass.callWS({
+          type: 'zvuk/queue',
+          action: 'start',
+          player: this.entity,
+          track_ids: ids,
+          transcode: !!this.transcode,
+        });
+      }
+      if (current())
+        recordSource(this, {
+          section: 'radio',
+          kind,
+          id: seed,
+          title: 'Подбор · ' + (item.title || seed),
+          ids,
+        });
+    }, 'Подбор запущен');
   }
 
   _enqueue(id) {
@@ -413,60 +496,62 @@ class Explorer extends LitElement {
             ></sberstack-sound-account>`
           : html` <div class="controls">
                 ${
-              track
-                ? html`<button
-                      class="action"
-                      ?disabled=${!this._canPlay}
-                      @click=${() => {
-                close();
-                this._start(raw);
-              }}
-                    >
-                      Слушать
-                    </button>
-                    ${
-                this._target
-                  ? html`<button
-                      class="action"
-                      ?disabled=${!this._canPlay}
-                      @click=${() => {
+                  track
+                    ? html`<button
+                          class="action"
+                          ?disabled=${!this._canPlay}
+                          @click=${() => {
+                        close();
+                        this._start(raw);
+                      }}
+                        >
+                          Слушать
+                        </button>
+                        ${
+                      this._target
+                        ? html`<button
+                            class="action"
+                            ?disabled=${!this._canPlay}
+                            @click=${() => {
                         close();
                         this._enqueue(item.id);
                       }}
-                    >
-                      В очередь
-                    </button>`
-                  : nothing
-              }`
-                : html`<button
-                    class="action"
-                    @click=${() => {
+                          >
+                            В очередь
+                          </button>`
+                        : nothing
+                    }`
+                    : html`<button
+                        class="action"
+                        @click=${() => {
                       close();
                       this._open({ ...raw, type: item.kind });
                     }}
-                  >
-                    Открыть
-                  </button>`
-            }
+                      >
+                        Открыть
+                      </button>`
+                }
                 ${
-              track && connected
-                ? html`<button class="action" @click=${() => (this._menu = { ...this._menu, add: true })}>
-                    В плейлист
-                  </button>`
-                : nothing
-            }
+                  track && connected
+                    ? html`<button class="action" @click=${() => (this._menu = { ...this._menu, add: true })}>
+                        В плейлист
+                      </button>`
+                    : nothing
+                }
               </div>
               ${
-            connected
-              ? html`<sberstack-sound-zvuk-actions
-                  .hass=${this.hass}
-                  .account=${account}
-                  .item=${item}
-                ></sberstack-sound-zvuk-actions>`
-              : this.modules.zvuk
-                ? html`<p class="hint">Для работы с коллекцией подключите профиль Звука в «Библиотеке».</p>`
-                : nothing
-          }`
+                connected
+                  ? html`<sberstack-sound-zvuk-actions
+                      .hass=${this.hass}
+                      .account=${account}
+                      .item=${item}
+                    ></sberstack-sound-zvuk-actions>`
+                  : this.modules.zvuk
+                    ? html`<p class="hint">
+                        Для работы с коллекцией подключите профиль Zvuk в «Библиотеке».
+                      </p>`
+                    : nothing
+              }`
       }
     </dialog>`;
   }
@@ -514,6 +599,26 @@ class Explorer extends LitElement {
             </button>`
           : nothing
       }
+      ${
+        this._canPlay && ID.test(id)
+          ? html`<button
+              class="more"
+              ?disabled=${!!this._action}
+              title="Подбор по треку"
+              aria-label=${'Подбор по треку · ' + (track.title || id)}
+              @click=${() => this._mix(track, 'track')}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M3 9v6m4-10v14m5-17v20m5-16v12m4-9v6"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  fill="none"
+                />
+              </svg>
+            </button>`
+          : nothing
+      }
       ${this._more(track, 'track')}
     </div>`;
   }
@@ -538,7 +643,7 @@ class Explorer extends LitElement {
       if (!discover) return html`<div class="empty" role="status">Ничего не найдено</div>`;
       return html`<div class="empty">
         ${icon('music')}
-        <p>Найдите трек, исполнителя или альбом.<br />Можно вставить ссылку Звука или ID трека.</p>
+        <p>Найдите трек, исполнителя или альбом.<br />Можно вставить ссылку Zvuk или ID трека.</p>
         ${this.modules.zvuk ? html`<button class="action" @click=${() => this._load(view)}>Обновить подборки</button>` : nothing}
       </div>`;
     }
@@ -570,7 +675,7 @@ class Explorer extends LitElement {
       ${
         playlists?.length
           ? html`<section>
-              <h3 class="section-title">${discover ? 'Подборки Звука' : 'Плейлисты'}</h3>
+              <h3 class="section-title">${discover ? 'Подборки Zvuk' : 'Плейлисты'}</h3>
               ${this._shelf(playlists, 'playlist', discover)}
             </section>`
           : nothing
@@ -611,11 +716,11 @@ class Explorer extends LitElement {
         <h2 class="entity-name">${data.title || '—'}</h2>
         <div class="entity-sub">
           ${
-          artist
-            ? data.genres?.join(' · ')
-            : html` ${artists.map((a, i) => html`${i ? ', ' : ''}${this._artistLink(a)}`)}
-              ${data.year ? (artists.length ? ' · ' : '') + data.year : nothing}`
-        }
+            artist
+              ? data.genres?.join(' · ')
+              : html` ${artists.map((a, i) => html`${i ? ', ' : ''}${this._artistLink(a)}`)}
+                ${data.year ? (artists.length ? ' · ' : '') + data.year : nothing}`
+          }
         </div>
         <div class="controls">
           <button
@@ -626,6 +731,7 @@ class Explorer extends LitElement {
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z" /></svg>Слушать
           </button>
+          ${artist && this._canPlay ? html`<button class="action" ?disabled=${!!this._action} @click=${() => this._mix(data, 'artist')}>Подбор по артисту</button>` : nothing}
           ${this._more(data, kind)}
         </div>
         ${!this._native && canPlay ? html`<small>Загружено треков для воспроизведения · ${data.tracks.length}</small>` : nothing}
@@ -756,9 +862,9 @@ class Explorer extends LitElement {
       <div
         class="view"
         @open=${(e) => {
-        if (e.detail.track) this._start(e.detail.track);
-        else if (e.detail.item) this._open(e.detail.item);
-      }}
+          if (e.detail.track) this._start(e.detail.track);
+          else if (e.detail.item) this._open(e.detail.item);
+        }}
       >
         ${this._page(view)}
       </div>
@@ -807,7 +913,7 @@ class Explorer extends LitElement {
         box-sizing: border-box;
         padding: 12px 44px;
         border: 1px solid var(--sb-line, var(--_line));
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         background: var(--sb-elev, var(--_surface));
         color: var(--sb-ink, var(--_text));
         font-size: 15px;
@@ -838,7 +944,7 @@ class Explorer extends LitElement {
         align-items: center;
         justify-content: center;
         border: none;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         background: transparent;
         color: var(--sb-ink-dim, var(--_secondary));
         cursor: pointer;
@@ -909,7 +1015,7 @@ class Explorer extends LitElement {
         color: var(--sb-ink-dim, var(--_secondary));
         background: transparent;
         border: 0;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
       }
       .more:hover {
         color: var(--sb-ink, var(--_text));
@@ -925,7 +1031,7 @@ class Explorer extends LitElement {
         right: 4px;
         color: white;
         background: var(--sb-frost, rgba(12, 15, 21, 0.62));
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         width: 36px;
         height: 36px;
       }
@@ -937,7 +1043,7 @@ class Explorer extends LitElement {
         height: var(--sb-button-height, 38px);
         flex: none;
         border: 1px solid var(--sb-line, var(--_line));
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         background: transparent;
         color: var(--sb-ink-dim, var(--_secondary));
         cursor: pointer;
@@ -1007,7 +1113,7 @@ class Explorer extends LitElement {
         align-items: center;
         margin-bottom: 22px;
         padding: 10px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         background: linear-gradient(
           90deg,
           color-mix(in srgb, var(--art-color, transparent) 16%, transparent),
@@ -1032,10 +1138,10 @@ class Explorer extends LitElement {
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       }
       .entity-art.round {
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
       }
       .entity-art.square {
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
       }
       .entity-art.ph {
         display: flex;
@@ -1089,7 +1195,7 @@ class Explorer extends LitElement {
         gap: 8px;
         padding: 9px 18px 9px 14px;
         border: none;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         background: var(--sb-accent, var(--_accent));
         color: var(--sb-stage, var(--_surface));
         font-size: 14px;
@@ -1123,7 +1229,7 @@ class Explorer extends LitElement {
         margin: 30px auto;
         width: 26px;
         height: 26px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         border: 2.5px solid var(--sb-line, var(--_line));
         border-top-color: var(--sb-accent, var(--_accent));
         animation: spin 0.8s linear infinite;
@@ -1239,7 +1345,7 @@ class Explorer extends LitElement {
         padding: 8px 10px;
         width: 88px;
         border: none;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-weight: 600;
       }
       form:has(.direct) .clear {
@@ -1252,7 +1358,7 @@ class Explorer extends LitElement {
         color: var(--sb-ink, var(--_text));
         background: var(--sb-elev-2, var(--_tint));
         padding: 10px 14px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font: var(--sb-control-font, inherit);
         border: 0;
       }
@@ -1263,7 +1369,7 @@ class Explorer extends LitElement {
         color: var(--sb-ink, var(--_text));
         background: var(--sb-elev, var(--_surface));
         border: 1px solid var(--sb-line, var(--_line));
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         max-width: min(480px, 94vw);
       }
       dialog::backdrop {

@@ -2,6 +2,8 @@ const q = new URL(import.meta.url).search;
 const { LitElement, css, html, nothing, define, svg } = await import('../ui.js' + q);
 const { tr } = await import('../card-config.js' + q);
 
+await import('../sound/zvuk-actions.js' + q);
+
 const REPEAT_CYCLE = { none: 'all', all: 'one', one: 'none', context: 'one' };
 
 // Иконки — тонкие, единый viewBox 24. fill=currentColor.
@@ -25,6 +27,7 @@ class DeckControls extends LitElement {
     hass: { attribute: false },
     state: { attribute: false },
     command: { attribute: false },
+    zvuk: { attribute: false },
   };
   t(ru, en) {
     return tr(this.hass, ru, en);
@@ -153,7 +156,7 @@ class DeckControls extends LitElement {
         cursor: pointer;
         display: inline-flex;
         line-height: 0;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         transition:
           color 0.18s ease,
           transform 0.14s ease,
@@ -201,7 +204,7 @@ class DeckControls extends LitElement {
         width: 48px;
         height: 48px;
         margin: 0 clamp(0px, 1cqi, 4px);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         background: #fff;
         color: #111319;
         display: inline-flex;
@@ -239,7 +242,7 @@ class DeckControls extends LitElement {
         cursor: pointer;
         min-width: 40px;
         padding: 4px 8px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         color: rgba(255, 255, 255, 0.62);
         font: inherit;
         font-size: 13px;
@@ -299,13 +302,13 @@ class DeckControls extends LitElement {
             rgba(255, 255, 255, 0.24) 100%
           )
           center / 100% 4px no-repeat;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
       }
       input[type='range']::-webkit-slider-thumb {
         -webkit-appearance: none;
         width: 13px;
         height: 13px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         background: #fff;
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
         transition: transform 0.14s ease;
@@ -314,7 +317,7 @@ class DeckControls extends LitElement {
         width: 13px;
         height: 13px;
         border: none;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         background: #fff;
       }
       input[type='range']:hover::-webkit-slider-thumb {
@@ -323,7 +326,7 @@ class DeckControls extends LitElement {
       input[type='range']:focus-visible {
         outline: 2px solid var(--sb-accent, #7c5cff);
         outline-offset: 1px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
       }
       .volume .val {
         min-width: 38px;
@@ -441,7 +444,17 @@ class DeckControls extends LitElement {
 
       ${
         !full
-          ? nothing
+          ? this.zvuk && !target && /\/api\/zvuk\/stream\.mp3(?:[?#]|$)/.test(this._track?.track_id)
+            ? html`<sberstack-sound-zvuk-actions
+                .hass=${this.hass}
+                .player=${this.state.entity}
+                .stream=${this._track.track_id}
+              >
+                <span slot="favorite">${this._ico(I.heartOn, 22)}</span>
+                <span slot="empty">${this._ico(I.heartOff, 22)}</span>
+                <span slot="hide">${this._ico(I.dislike, 21)}</span>
+              </sberstack-sound-zvuk-actions>`
+            : nothing
           : html`<div class="actions">
               <button
                 class="ic ${this._liked ? 'liked' : ''}"

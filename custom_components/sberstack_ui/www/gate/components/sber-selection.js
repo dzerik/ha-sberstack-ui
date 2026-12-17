@@ -623,7 +623,7 @@ class SberSelection extends LitElement {
       .review-links:not(:empty) {
         padding: 10px 12px;
         background: var(--secondary-background-color, #f3f5f6);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-size: 13px;
       }
       .review-links:not(:empty) {
@@ -656,7 +656,7 @@ class SberSelection extends LitElement {
         color: var(--primary-text-color);
         background: var(--card-background-color, #fff);
         border: 1px solid var(--divider-color, #ddd);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         text-overflow: ellipsis;
         font: inherit;
       }

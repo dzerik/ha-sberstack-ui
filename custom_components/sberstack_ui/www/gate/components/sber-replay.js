@@ -413,6 +413,7 @@ class SberReplay extends LitElement {
               .hass=${this.hass}
               .label=${t(this.hass, 'replay.inject')}
               .target=${this._recipient(this._topic, this._payload)}
+              .requestKey=${JSON.stringify([this._topic, this._payload])}
               message="Мост обработает пакет как входящее сообщение Сбера. Возможно реальное управление устройствами."
               .disabled=${this._busy || !this._payload.trim()}
               @sberstack-confirm=${this._inject}
@@ -464,6 +465,7 @@ class SberReplay extends LitElement {
                                 <sberstack-confirm
                                   .hass=${this.hass}
                                   .label=${t(this.hass, 'replay.replay')}
+                                  .requestKey=${JSON.stringify([m.time, m.topic, m.payload])}
                                   .target=${`${this._recipient(m.topic, m.payload)} · ${this._formatTime(m.time)}`}
                                   .message=${`Мост повторно выполнит входящее сообщение. ${this._truncate(m.payload, 160)}`}
                                   .disabled=${this._busy}
@@ -513,7 +515,7 @@ class SberReplay extends LitElement {
         }
         .section {
           background: var(--card-background-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 16px;
           margin-bottom: 16px;
         }
@@ -540,7 +542,7 @@ class SberReplay extends LitElement {
         }
         .status {
           padding: 6px 10px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           margin-bottom: 12px;
           font-size: 0.9em;
           font-family: monospace;
@@ -586,7 +588,7 @@ class SberReplay extends LitElement {
           background: var(--primary-background-color);
           color: var(--primary-text-color);
           border: 1px solid var(--divider-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 4px 8px;
           max-width: 100%;
           box-sizing: border-box;
@@ -614,7 +616,7 @@ class SberReplay extends LitElement {
           align-items: center;
           gap: 4px;
           padding: 2px 4px 2px 10px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           border: 1px solid var(--divider-color);
           font-family: monospace;
           font-size: 0.85em;
@@ -631,7 +633,7 @@ class SberReplay extends LitElement {
           background: var(--primary-background-color);
           color: var(--primary-text-color);
           border: 1px solid var(--divider-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 6px 8px;
         }
         .editor-bar {
@@ -645,7 +647,7 @@ class SberReplay extends LitElement {
           background: var(--primary-background-color);
           color: var(--primary-text-color);
           border: 1px solid var(--divider-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 8px;
           box-sizing: border-box;
           resize: vertical;
@@ -659,7 +661,7 @@ class SberReplay extends LitElement {
           background: var(--primary-color, #03a9f4);
           color: white;
           border: none;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           padding: 6px 14px;
           cursor: pointer;
         }
@@ -671,7 +673,7 @@ class SberReplay extends LitElement {
           background: var(--secondary-background-color);
           color: var(--primary-text-color);
           border: 1px solid var(--divider-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           padding: 6px 12px;
           cursor: pointer;
         }

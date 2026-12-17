@@ -239,6 +239,7 @@ class Deck extends LitElement {
                         : html`<sberstack-deck-controls
                             .hass=${this.hass}
                             .state=${p}
+                            .zvuk=${!!this.modules?.zvuk}
                             .command=${this._command}
                           ></sberstack-deck-controls>`
                     }

@@ -19,7 +19,7 @@ export const speechStyles = css`
   }
   .card {
     min-width: 0; padding: 16px; background: var(--sh-surface);
-    border: 1px solid var(--sh-line); border-radius: 0;
+    border: 1px solid var(--sh-line); border-radius: var(--ss-radius, 4px);
   }
   .card h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
   .field { display: grid; gap: 6px; min-width: 0; }
@@ -37,14 +37,14 @@ export const speechStyles = css`
   .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   summary { color: var(--sh-accent); font-weight: 500; padding-block: 6px; }
   .examples button {
-    border: 0; border-radius: 0; text-align: start; padding: 8px; width: 100%;
+    border: 0; border-radius: var(--ss-radius-sm, 3px); text-align: start; padding: 8px; width: 100%;
     background: transparent; color: var(--sh-accent); overflow-wrap: anywhere;
   }
   .examples button:hover { background: var(--sh-tint); }
   pre, code, .template-fallback { font: 13px/1.5 var(--code-font-family, monospace); }
   pre {
     white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0;
-    background: var(--primary-background-color, #f5f7f9); border-radius: 0; padding: 12px;
+    background: var(--primary-background-color, #f5f7f9); border-radius: var(--ss-radius, 4px); padding: 12px;
   }
   @container (max-width: 600px) {
     .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }

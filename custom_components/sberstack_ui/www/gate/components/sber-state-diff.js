@@ -276,7 +276,7 @@ class SberStateDiff extends LitElement {
         }
         .section {
           background: var(--card-background-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 16px;
           margin-bottom: 16px;
         }
@@ -300,7 +300,7 @@ class SberStateDiff extends LitElement {
           background: var(--error-color, #f44336);
           color: white;
           border: none;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           padding: 6px 12px;
           cursor: pointer;
         }
@@ -321,7 +321,7 @@ class SberStateDiff extends LitElement {
         }
         .diff {
           border: 1px solid var(--divider-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 8px 12px;
           margin-bottom: 6px;
           background: var(--primary-background-color);
@@ -352,7 +352,7 @@ class SberStateDiff extends LitElement {
           background: var(--secondary-background-color);
           color: var(--secondary-text-color);
           padding: 1px 8px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 0.7em;
           text-transform: uppercase;
           font-weight: 600;
@@ -436,7 +436,7 @@ class SberStateDiff extends LitElement {
         }
         .count-badge {
           border: 1px solid var(--divider-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           padding: 0 6px;
           font-size: 0.75em;
           color: var(--secondary-text-color);

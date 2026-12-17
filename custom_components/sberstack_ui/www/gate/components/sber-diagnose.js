@@ -176,7 +176,7 @@ class SberDiagnose extends LitElement {
       css`
         .section {
           background: var(--card-background-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 16px;
           margin-bottom: 16px;
         }
@@ -206,7 +206,7 @@ class SberDiagnose extends LitElement {
           flex: 1;
           padding: 6px 10px;
           border: 1px solid var(--divider-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           background: var(--primary-background-color);
           color: var(--primary-text-color);
           font-family: monospace;
@@ -215,7 +215,7 @@ class SberDiagnose extends LitElement {
           background: var(--primary-color, #03a9f4);
           color: white;
           border: none;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           padding: 6px 14px;
           cursor: pointer;
         }
@@ -227,7 +227,7 @@ class SberDiagnose extends LitElement {
           background: var(--secondary-background-color);
           color: var(--primary-text-color);
           border: 1px solid var(--divider-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           padding: 6px 12px;
           cursor: pointer;
         }
@@ -242,7 +242,7 @@ class SberDiagnose extends LitElement {
           align-items: center;
           gap: 12px;
           padding: 10px 14px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           margin-bottom: 12px;
         }
         .verdict-ok {
@@ -256,7 +256,7 @@ class SberDiagnose extends LitElement {
         }
         .verdict-badge {
           padding: 3px 12px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           font-size: 0.8em;
           font-weight: 700;
           text-transform: uppercase;
@@ -287,7 +287,7 @@ class SberDiagnose extends LitElement {
         .finding {
           border: 1px solid var(--divider-color);
           border-left-width: 3px;
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           padding: 10px 12px;
           background: var(--primary-background-color);
         }
@@ -312,7 +312,7 @@ class SberDiagnose extends LitElement {
         .sev-dot {
           width: 10px;
           height: 10px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           display: inline-block;
         }
         .sev-error {
@@ -346,7 +346,7 @@ class SberDiagnose extends LitElement {
           margin-top: 6px;
           padding: 4px 8px;
           background: var(--secondary-background-color);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           font-size: 0.85em;
         }
         .raw-toggle:focus-visible,

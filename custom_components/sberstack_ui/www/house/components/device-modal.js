@@ -13,7 +13,7 @@ const { panelBase, tabList } = await import("../panel-ui.js" + new URL(import.me
 
 // Настройки колонки (таб «🔊 Звук») — грузим с тем же cache-buster `?v=`.
 const { Localized } = await import(`../i18n/index.js${new URL(import.meta.url).search}`);
-await import(`./speaker-settings.js${new URL(import.meta.url).search}`);
+await import(`../../sound/hardware.js${new URL(import.meta.url).search}`);
 
 await import("./image.js" + new URL(import.meta.url).search);
 
@@ -577,7 +577,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       .dialog {
         background: var(--card-background-color);
         color: var(--primary-text-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         max-width: 1100px; min-width: 0;
         width: 100%;
         box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
@@ -609,7 +609,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       header .photo {
         width: 72px;
         height: 72px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         object-fit: cover;
         background: var(--primary-background-color);
       }
@@ -634,7 +634,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
         color: var(--primary-text-color);
         width: 36px;
         height: 36px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
       }
       header .close:hover {
         background: var(--primary-background-color);
@@ -663,7 +663,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       }
       table.attr-table {
         border: 1px solid var(--divider-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         overflow: hidden;
       }
       table.attr-table th, table.attr-table td {
@@ -683,14 +683,14 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       .pill {
         display: inline-block;
         padding: 2px 8px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         background: var(--primary-background-color);
         font-size: 11px;
       }
       code {
         background: var(--primary-background-color);
         padding: 2px 6px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-size: 12px;
       }
       .range {
@@ -705,7 +705,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
         background: var(--code-editor-background-color, #1e1e1e);
         color: var(--code-editor-text-color, #d4d4d4);
         padding: 12px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         overflow: auto;
         font-size: 11px;
         white-space: pre-wrap;
@@ -720,7 +720,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
         margin: 0;
         padding: 8px;
         background: var(--secondary-background-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         text-align: center;
       }
       .gallery sberstack-house-image {
@@ -728,7 +728,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
         height: 110px;
         object-fit: contain;
         background: var(--primary-background-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
       }
       .gallery figcaption {
         font-size: 10px;
@@ -750,7 +750,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       }
       .actions button {
         padding: 6px 14px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         border: 1px solid var(--divider-color);
         background: var(--card-background-color);
         color: var(--primary-text-color);
@@ -763,7 +763,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
         padding: 16px;
         background: var(--error-color);
         color: #fff;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         margin: 20px;
       }
       /* Connection tab */
@@ -785,7 +785,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       .stereo button:disabled { opacity: .6; cursor: wait; }
       .status-pill {
         padding: 4px 10px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         font-size: 13px;
         font-weight: 500;
       }
@@ -799,7 +799,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       }
       .badge-area {
         padding: 2px 10px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         background: var(--primary-color);
         color: var(--text-primary-color, white);
         font-size: 12px;
@@ -817,7 +817,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       .conn-card select {
         width: 100%;
         padding: 8px 12px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         background: var(--card-background-color);
         color: var(--primary-text-color);
         border: 1px solid var(--divider-color);
@@ -825,7 +825,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       }
       .btn-primary {
         padding: 10px 20px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         border: 1px solid var(--primary-color);
         background: var(--primary-color);
         color: var(--text-primary-color, white);
@@ -838,7 +838,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       }
       .btn-danger {
         padding: 10px 18px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         border: 1px solid var(--error-color);
         background: var(--error-color);
         color: #fff;
@@ -854,7 +854,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       }
       .danger-zone {
         border: 1px dashed var(--error-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         padding: 14px;
         margin-top: 20px;
       }
@@ -862,7 +862,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
         background: color-mix(in srgb, var(--warning-color, #ffa726) 15%, transparent);
         border-left: 3px solid var(--warning-color, #ffa726);
         padding: 10px 14px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-size: 13px;
         line-height: 1.5;
       }
@@ -880,7 +880,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
           align-items: stretch;
         }
         .dialog {
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           min-height: 100vh;
           overflow-y: auto;
           width: 100%;
@@ -1028,10 +1028,10 @@ class SberHomeDeviceModal extends Localized(LitElement) {
             active: this._tab, select: (id) => { this._tab = id; } ,
           content: html`<div class="body">${this._tab === "connection" ? this._renderConnection(raw) : ""}
             ${this._tab === "speaker" && isSpeaker
-              ? html`<sberstack-house-speaker-settings
+              ? html`<sberstack-speaker-hardware
                   .hass=${this.hass}
-                  .serial=${soundSerial}
-                ></sberstack-house-speaker-settings>`
+                  .serial=${soundSerial} .deviceId=${this.deviceId}
+                ></sberstack-speaker-hardware>`
               : ""}
             ${this._tab === "info" ? this._renderInfo(raw) : ""}
             ${this._tab === "attrs" ? this._renderAttrs(raw) : ""}

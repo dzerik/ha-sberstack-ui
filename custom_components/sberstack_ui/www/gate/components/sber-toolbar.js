@@ -74,7 +74,7 @@ class SberToolbar extends LitElement {
         .dot {
           width: 10px;
           height: 10px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           display: inline-block;
         }
         .dot-green {
@@ -114,7 +114,7 @@ class SberToolbar extends LitElement {
           left: 0;
           margin-top: 4px;
           background: var(--card-background-color, #fff);
-          border-radius: 0;
+          border-radius: var(--ss-radius, 4px);
           box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
           z-index: 100;
           width: min(230px, calc(100vw - 48px));
@@ -173,7 +173,7 @@ class SberToolbar extends LitElement {
           font-size: 11px;
           font-weight: 600;
           padding: 2px 8px;
-          border-radius: 0;
+          border-radius: var(--ss-radius-sm, 3px);
           text-transform: uppercase;
         }
         .health-yellow {

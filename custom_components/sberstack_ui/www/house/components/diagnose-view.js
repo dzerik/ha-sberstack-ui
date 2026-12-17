@@ -164,7 +164,7 @@ class SberHomeDiagnoseView extends Localized(LitElement) {
         align-items: center;
         gap: 12px;
         padding: 10px 14px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         margin-bottom: 12px;
       }
       .verdict-ok { background: rgba(76, 175, 80, 0.08); }
@@ -172,7 +172,7 @@ class SberHomeDiagnoseView extends Localized(LitElement) {
       .verdict-broken { background: rgba(244, 67, 54, 0.08); }
       .badge {
         padding: 3px 12px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         font-size: 0.8em;
         font-weight: 700;
         text-transform: uppercase;
@@ -185,7 +185,7 @@ class SberHomeDiagnoseView extends Localized(LitElement) {
       .finding {
         border: 1px solid var(--divider-color);
         border-left-width: 3px;
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         padding: 10px 12px;
         background: var(--primary-background-color);
       }
@@ -197,7 +197,7 @@ class SberHomeDiagnoseView extends Localized(LitElement) {
       .sev-dot {
         width: 10px;
         height: 10px;
-        border-radius: 0;
+        border-radius: var(--ss-radius-sm, 3px);
         display: inline-block;
       }
       .sev-error { background: var(--error-color, #f44336); }
@@ -211,7 +211,7 @@ class SberHomeDiagnoseView extends Localized(LitElement) {
         margin-top: 6px;
         padding: 4px 8px;
         background: var(--secondary-background-color);
-        border-radius: 0;
+        border-radius: var(--ss-radius, 4px);
         font-size: 0.85em;
       }
       .raw-toggle {

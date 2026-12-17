@@ -82,7 +82,7 @@ test('only active modules produce links and a new user starts with an empty filt
     el.route = { path: '/music' };
     await el.updateComplete;
   });
-  assert.match(await panel.getByRole('status').innerText(), /Звук/);
+  assert.match(await panel.getByRole('status').innerText(), /Zvuk доступен/);
   assert.equal(await panel.locator('a[href="/sboom"]').count(), 0);
   await panel.evaluate(async (el) => {
     el.hass = { ...el.hass, user: { id: 'guest', is_admin: false }, panels: {} };

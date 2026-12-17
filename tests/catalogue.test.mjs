@@ -81,7 +81,7 @@ test('a saved profile is imported only by confirming as the active user', async 
     revision: 'r',
   });
 });
-test('queue, history, speaker and karaoke belong only to SBoom. Changing output invalidates the list', async (t) => {
+test('only speaker and queue require SBoom, Zvuk tabs follow service and output capabilities', async (t) => {
   const p = await boot(t, { zvuk: true, sboom_ha: true });
   const pick = p.getByLabel('Сущность'),
     tab = (name) => p.getByRole('tab', { name, exact: true });
@@ -89,8 +89,10 @@ test('queue, history, speaker and karaoke belong only to SBoom. Changing output 
   await pick.waitFor();
   for (const target of ['', 'media_player.max', 'media_player.tv']) {
     await pick.selectOption(target);
-    for (const name of ['Очередь', 'Караоке', 'История', 'Колонка', 'Инструменты', 'Книги'])
-      assert.equal(await tab(name).count(), 0, name);
+    for (const name of ['Очередь', 'Колонка']) assert.equal(await tab(name).count(), 0, name);
+    for (const name of ['Книги', 'История']) assert.equal(await tab(name).count(), 1, name);
+    for (const name of ['Караоке', 'Подбор', 'Инструменты'])
+      assert.equal(await tab(name).count(), target ? 1 : 0, name);
     assert.equal(await tab('Библиотека').count(), 1);
     assert.equal(await tab('Каталог').count(), 1);
   }
@@ -160,18 +162,23 @@ test('unbound dashboard player never guesses an output or carries one across use
   assert.deepEqual(await p.evaluate(() => calls), []);
 });
 
-test('device list and compact player follow the chosen output, navigation sends no commands', async (t) => {
+test('no separate devices tab, compact player follows explicit output across navigation without commands', async (t) => {
   const p = await boot(t, { sboom_ha: true, zvuk: true });
   await p.getByLabel('Сущность').selectOption('media_player.max');
   const navigate = (path) =>
     p.evaluate((path) => {
       panel.route = { path };
     }, path);
-  await navigate('/devices');
-  await p.getByRole('heading', { name: 'Устройства', exact: true }).waitFor();
+  assert.equal(await p.locator('a[href="/sberstack/devices"]').count(), 0);
+  await p.getByLabel('Сущность').selectOption('media_player.tv');
+  await navigate('/overview');
+  await p.getByRole('heading', { name: 'Обзор', exact: true }).waitFor();
   await p.locator('details.mini summary').click();
   await p.locator('sberstack-player sberstack-deck').waitFor();
-  await p.getByRole('button', { name: 'TV', exact: true }).click();
+  assert.equal(
+    await p.locator('sberstack-player sberstack-deck').evaluate((d) => d.entity),
+    'media_player.tv',
+  );
   await navigate('/music');
   assert.equal(await p.getByLabel('Сущность').inputValue(), 'media_player.tv');
   assert.deepEqual(await p.evaluate(() => calls.filter((c) => c.action !== 'discover')), []);
@@ -196,5 +203,336 @@ test('catalogue and native queue reject actions after an output changes', async 
   await p.getByRole('tab', { name: 'Каталог' }).click();
   assert.deepEqual(await p.evaluate(() => calls.filter((x) => x.action !== 'discover').map((x) => x.type)), [
     'zvuk/music',
+  ]);
+});
+
+test('unbound player keeps the picker and permits an explicit new output if the old one drops', async (t) => {
+  const p = await setup(t);
+  await p.evaluate(async () => {
+    await import(url + 'cards.js');
+    entity('media_player.tv', 'TV', 'cast', { supported_features: 512 }, 'idle');
+    entity('media_player.office', 'Кабинет', 'cast', { supported_features: 4 }, 'paused');
+    window.player = document.createElement('sberstack-player');
+    player.setConfig({});
+    player.hass = ha;
+    document.body.append(player);
+  });
+  const pick = p.getByLabel('Куда воспроизводить');
+  await pick.selectOption('media_player.tv');
+  for (const state of ['unavailable', 'unknown', 'removed']) {
+    await p.evaluate((state) => {
+      if (state === 'removed') delete ha.states['media_player.tv'];
+      else ha.states['media_player.tv'].state = state;
+      player.hass = { ...ha };
+    }, state);
+    assert.equal(await pick.count(), 1);
+    assert.equal(await pick.inputValue(), '');
+    assert.equal(await pick.locator('option[value="media_player.tv"]').count(), 0);
+    await pick.selectOption('media_player.office');
+    assert.equal(await pick.inputValue(), 'media_player.office');
+    await p.evaluate(() => {
+      entity('media_player.tv', 'TV', 'cast', { supported_features: 512 }, 'idle');
+      player.hass = { ...ha };
+    });
+    await pick.selectOption('media_player.tv');
+  }
+  assert.deepEqual(await p.evaluate(() => calls), []);
+});
+
+test('only a verified device link combines native and SberCast routes, not a name or stereo membership', async (t) => {
+  const p = await boot(t, { zvuk: true, sboom_ha: true, sberhome: true });
+  await p.evaluate(() => {
+    for (const [entityId, platform, registry, link] of [
+      ['local', 'sboom_ha', 'one', 'same'],
+      ['cast', 'sberhome', 'two', 'same'],
+      ['other', 'sberhome', 'three', 'other'],
+    ]) {
+      entity('media_player.' + entityId, 'Кухня', platform, { supported_features: 512 }, 'idle', {
+        device_id: registry,
+      });
+      ha.devices[registry] = { identifiers: [['sber_speaker', link]] };
+    }
+    panel.hass = { ...ha };
+  });
+  const group = p.locator('select optgroup[label="Кухня"]');
+  await p.getByLabel('Сущность').waitFor();
+  assert.deepEqual(await group.locator('option').evaluateAll((list) => list.map((x) => x.value)), [
+    'media_player.local',
+    'media_player.cast',
+  ]);
+  await p.getByLabel('Сущность').selectOption('media_player.cast');
+  assert.equal(await p.getByRole('tab', { name: 'Очередь' }).count(), 0);
+  await p.getByLabel('Сущность').selectOption('media_player.local');
+  await p.getByRole('tab', { name: 'Очередь' }).waitFor();
+  assert.equal(await p.locator('a[href="/sberstack/devices"]').count(), 0);
+  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.action !== 'discover')), []);
+});
+test('only an active Zvuk stream can move to another streaming device, after confirmation', async (t) => {
+  const p = await boot(t, { sboom_ha: true, zvuk: true });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  const move = p.getByRole('button', { name: 'Перенести сюда' });
+  assert.equal(await move.count(), 0);
+  await p.evaluate(() => {
+    entity(
+      'media_player.max',
+      'Алиса',
+      'yandex_station',
+      { supported_features: 1024 | 512, media_content_id: 'http://ha.test/api/zvuk/stream.mp3?demo=1' },
+      'playing',
+    );
+    panel.hass = { ...ha };
+  });
+  await p.getByText('Перенести воспроизведение', { exact: true }).click({ timeout: 1800 });
+  assert.equal(await move.count(), 1);
+  await move.click();
+  await p.getByRole('button', { name: 'Отмена' }).click();
+  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.type === 'zvuk/queue')), []);
+  await move.click();
+  await p.getByRole('button', { name: 'Подтвердить' }).click();
+  await p.waitForFunction(() => panel.output === 'media_player.tv', {}, { timeout: 2000 });
+  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.type === 'zvuk/queue')), [
+    { type: 'zvuk/queue', action: 'status', player: 'media_player.max' },
+    {
+      type: 'zvuk/queue',
+      action: 'transfer',
+      player: 'media_player.max',
+      destination: 'media_player.tv',
+      revision: 'abc',
+    },
+  ]);
+  assert.equal(await p.getByRole('tab', { name: 'Очередь' }).count(), 0);
+});
+
+test('transfer is cancelled when the current player changes before status returns', async (t) => {
+  const p = await boot(t, { zvuk: true });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await p.evaluate(() => {
+    entity(
+      'media_player.max',
+      'Алиса',
+      'yandex_station',
+      { supported_features: 1536, media_content_id: 'http://ha.test/api/zvuk/stream.mp3?demo=1' },
+      'playing',
+    );
+    const original = ws;
+    window.ws = (m) =>
+      m.action === 'status' ? new Promise((resolve) => (window.finishStatus = resolve)) : original(m);
+    panel.hass = { ...ha };
+  });
+  await p.getByText('Перенести воспроизведение', { exact: true }).click();
+  await p.getByRole('button', { name: 'Перенести сюда' }).click();
+  await p.getByRole('button', { name: 'Подтвердить' }).click();
+  await p.getByLabel('Сущность').selectOption('media_player.tv');
+  await p.evaluate(() => finishStatus({ revision: 'old' }));
+  assert.equal(await p.getByLabel('Сущность').inputValue(), 'media_player.tv');
+  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.action === 'transfer')), []);
+});
+
+test('last output survives reload, missing HA states and capability changes without switching playback', async (t) => {
+  const p = await boot(t, { zvuk: true, sboom_ha: true });
+  const pick = p.getByLabel('Сущность');
+  await pick.selectOption('media_player.tv');
+  await pick.selectOption('media_player.max');
+  await p.evaluate(() => {
+    sessionStorage.clear();
+    panel.remove();
+    window.panel = document.createElement('sberstack-panel');
+    panel.hass = { ...ha, states: {} };
+    panel.route = { path: '/music' };
+    document.body.append(panel);
+  });
+  await pick.waitFor();
+  await p.evaluate(() => {
+    panel.hass = { ...ha };
+  });
+  assert.equal(await pick.inputValue(), 'media_player.max');
+  assert.deepEqual(
+    await pick.locator('optgroup[label="Недавние"] option').evaluateAll((nodes) => nodes.map((n) => n.value)),
+    ['media_player.max', 'media_player.tv'],
+  );
+  await p.evaluate(() => {
+    ha.states['media_player.max'].state = 'unavailable';
+    panel.hass = { ...ha };
+  });
+  assert.equal(await pick.inputValue(), '');
+  await p.evaluate(() => {
+    ha.states['media_player.max'].state = 'playing';
+    panel.hass = { ...ha };
+  });
+  assert.equal(await pick.inputValue(), 'media_player.max');
+  assert.equal(await pick.locator('optgroup[label="Сейчас играет"] option').count(), 1);
+  await p.evaluate(() => {
+    panel.hass = { ...ha, user: { id: 'guest' } };
+  });
+  assert.equal(await pick.inputValue(), '');
+  assert.equal(await pick.locator('optgroup[label="Недавние"]').count(), 0);
+  await p.evaluate(() => {
+    panel.hass = { ...ha };
+  });
+  assert.equal(await pick.inputValue(), 'media_player.max');
+  await pick.selectOption('');
+  await p.evaluate(() => {
+    panel.remove();
+    window.panel = document.createElement('sberstack-panel');
+    panel.route = { path: '/music' };
+    panel.hass = ha;
+    document.body.append(panel);
+  });
+  assert.equal(await pick.inputValue(), '');
+  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.action !== 'discover')), []);
+});
+test('unbound player restores only the saved output, pinned player remains independent', async (t) => {
+  const p = await boot(t);
+  await p.getByLabel('Сущность').selectOption('media_player.tv');
+  await p.evaluate(() => {
+    panel.remove();
+    sessionStorage.clear();
+    window.free = add('player', {});
+    window.fixed = add('player', { entity: 'media_player.max' });
+  });
+  const pick = p.getByLabel('Куда воспроизводить');
+  assert.equal(await pick.inputValue(), 'media_player.tv');
+  await p.evaluate(() => {
+    free.hass = { ...ha, states: {} };
+  });
+  assert.equal(await pick.inputValue(), '');
+  await p.evaluate(() => {
+    free.hass = { ...ha };
+  });
+  assert.equal(await pick.inputValue(), 'media_player.tv');
+  assert.equal(
+    await p
+      .locator('sberstack-deck')
+      .nth(1)
+      .evaluate((d) => d.entity),
+    'media_player.max',
+  );
+  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.action !== 'discover')), []);
+});
+
+test('return to search is scoped to the output, survives panel recreation and never starts playback', async (t) => {
+  const p = await boot(t);
+  const pick = p.getByLabel('Сущность');
+  await pick.selectOption('media_player.max');
+  const input = p.getByRole('searchbox');
+  await input.fill('AC/DC');
+  await input.press('Enter');
+  await p.getByText('Back In Black', { exact: true }).first().click();
+  const back = p.getByRole('button', { name: /Вернуться.*AC\/DC/ });
+  await back.waitFor({ timeout: 2400 });
+  await pick.selectOption('media_player.tv');
+  assert.equal(await back.count(), 0);
+  await pick.selectOption('media_player.max');
+  await p.evaluate(() => {
+    panel.remove();
+    window.panel = document.createElement('sberstack-panel');
+    panel.hass = ha;
+    panel.route = { path: '/music' };
+    document.body.append(panel);
+  });
+  await back.click();
+  await p.getByText('Back In Black', { exact: true }).first().waitFor();
+  assert.equal(await input.inputValue(), 'AC/DC');
+  assert.equal(await p.evaluate(() => calls.filter(Array.isArray).length), 1);
+});
+test('external output opens real Zvuk sections without sending SBoom commands', async (t) => {
+  const p = await boot(t);
+  await p.evaluate(() => {
+    const fallback = ws;
+    window.ws = async (m) => {
+      if (m.type === 'zvuk/current')
+        return { track_id: '42', revision: 'r', lines: [{ start: 0, text: 'Проверочная строка' }] };
+      if (m.type === 'zvuk/account' && m.action === 'status') return { connected: true, revision: 'r' };
+      if (m.type === 'zvuk/account' && m.action === 'hidden')
+        return { tracks: [{ id: '18', title: 'Скрытая' }] };
+      if (m.action === 'library')
+        return {
+          connected: true,
+          tracks: [{ id: '42', title: m.section === 'favorites' ? 'Мой хит' : 'Вчерашняя' }],
+        };
+      if (m.action === 'spoken_search') return { books: [{ id: '7', title: 'Том I' }] };
+      if (m.type === 'zvuk/sleep') return { active: true, until: null };
+      return fallback(m);
+    };
+    entity(
+      'media_player.max',
+      'Макс',
+      'yandex_station',
+      { supported_features: 517, media_content_id: 'http://ha.example/api/zvuk/stream.mp3?demo' },
+      'playing',
+    );
+    panel.hass = { ...ha };
+  });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  const tab = (name) => p.getByRole('tab', { name, exact: true }).click({ timeout: 2300 });
+  const visible = (text) => p.getByText(text, { exact: true }).first().waitFor({ timeout: 2300 });
+  await tab('Караоке');
+  await visible('Проверочная строка');
+  await tab('История');
+  await visible('Вчерашняя');
+  await tab('Библиотека');
+  await tab('Избранное');
+  await visible('Мой хит');
+  await tab('Чёрный список');
+  await visible('Скрытая');
+  await tab('Инструменты');
+  await visible('Таймер сна');
+  await tab('Подбор');
+  await p.getByLabel('Популярность').selectOption({ label: 'Хиты' });
+  await tab('Книги');
+  const search = p.locator('sberstack-library input').last();
+  await search.fill('Том');
+  await search.press('Enter');
+  await visible('Том I');
+  assert.ok(await p.evaluate(() => !calls.some((c) => Array.isArray(c) || c.type?.startsWith('sboom/'))));
+});
+
+test('seeded mix restores the actual served IDs, not a new random selection', async (t) => {
+  const p = await boot(t);
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await p.evaluate(() => {
+    const original = ws;
+    window.ws = (m) => (m.action === 'radio' ? { tracks: [{ id: '42' }] } : original(m));
+  });
+  const search = p.getByRole('searchbox');
+  await search.fill('AC/DC');
+  await search.press('Enter');
+  await p.getByRole('button', { name: 'Подбор по треку · Back In Black' }).click();
+  await p.getByRole('button', { name: /Вернуться к списку · Подбор/ }).click();
+  await p.locator('sberstack-library').getByText('Back In Black', { exact: true }).waitFor();
+  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.action === 'radio')), [
+    { type: 'zvuk/music', action: 'radio', kind: 'track', seed: '42' },
+  ]);
+  assert.equal(await p.evaluate(() => calls.filter((m) => m.action === 'start').length), 1);
+});
+test('external book starts a chapter by type and returns to the book after switching tabs', async (t) => {
+  const p = await boot(t);
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await p.evaluate(() => {
+    const fallback = ws;
+    window.ws = (m) =>
+      m.action === 'spoken_search'
+        ? { books: [{ id: '50', type: 'book', title: 'Том I' }] }
+        : m.action === 'book'
+          ? { items: [{ id: '51', type: 'chapter', pt: 'podcast', title: 'Начало' }] }
+          : fallback(m);
+  });
+  await p.getByRole('tab', { name: 'Книги' }).click();
+  const input = p.locator('sberstack-library input').last();
+  await input.fill('Том');
+  await input.press('Enter');
+  await p.getByText('Том I', { exact: true }).click();
+  await p.getByText('Начало', { exact: true }).click();
+  await p.getByRole('tab', { name: 'Каталог' }).click();
+  await p.getByRole('button', { name: /Вернуться к списку · Том I/ }).click();
+  await p.getByText('Начало', { exact: true }).waitFor();
+  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.type === 'zvuk/spoken_play')), [
+    {
+      type: 'zvuk/spoken_play',
+      player: 'media_player.max',
+      kind: 'chapter',
+      content_id: '51',
+      transcode: false,
+    },
   ]);
 });
