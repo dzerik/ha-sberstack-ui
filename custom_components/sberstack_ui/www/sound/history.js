@@ -1,0 +1,346 @@
+/** Personal successful launches, persisted by Home Assistant. */
+const version = new URL(import.meta.url).search;
+const { LitElement, html, css, nothing, base, controls, define } = await import('../ui.js' + version);
+const { choiceStyles } = await import('./styles.js' + version);
+
+const { targetFields } = await import('./target.js' + version);
+
+class StackHistory extends LitElement {
+  static properties = {
+    hass: { type: Object },
+    entryId: { type: String },
+    pairId: { type: String },
+    startBlocked: { type: Boolean },
+    refreshToken: { type: Number },
+    _items: { state: true },
+    _order: { state: true },
+    _busy: { state: true },
+    _error: { state: true },
+    _confirmClear: { state: true },
+    _scope: { state: true },
+  };
+
+  constructor() {
+    super();
+    this.hass = null;
+    this.entryId = null;
+    this.pairId = null;
+    this.refreshToken = 0;
+    this._items = [];
+    this._order = 'recent';
+    this._scope = 'played';
+    this._busy = false;
+    this._error = '';
+    this._confirmClear = false;
+    this._requestId = 0;
+    this._loadedUser = null;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    if (this.hass?.user?.id) this._load();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._requestId += 1;
+    this._busy = false;
+  }
+
+  updated(changed) {
+    const user = this.hass?.user?.id;
+    if (!user) {
+      if (this._loadedUser !== null || this._items.length || this._busy) {
+        this._requestId += 1;
+        this._loadedUser = null;
+        this._items = [];
+        this._busy = false;
+      }
+      return;
+    }
+    const targetChanged = changed.has('entryId') || changed.has('pairId');
+    if (user !== this._loadedUser || targetChanged || changed.has('refreshToken')) {
+      if (user !== this._loadedUser || targetChanged) this._items = [];
+      this._load();
+    }
+  }
+
+  async _load() {
+    const target = targetFields(this.entryId, this.pairId);
+    if (!this.hass?.user?.id || (this.pairId && !target)) return;
+    const pair = this.pairId;
+    const request = ++this._requestId;
+    const user = this.hass.user.id;
+    const entry = this.entryId;
+    const scope = this._scope;
+    this._loadedUser = user;
+    this._confirmClear = false;
+    this._busy = true;
+    this._error = '';
+    try {
+      const result = await this.hass.callWS({ type: 'sboom/history', order: this._order, scope, ...target });
+      if (pair !== this.pairId) return;
+      if (
+        request !== this._requestId ||
+        user !== this.hass?.user?.id ||
+        entry !== this.entryId ||
+        scope !== this._scope
+      )
+        return;
+      this._items = Array.isArray(result?.items) ? result.items : [];
+    } catch (error) {
+      if (request === this._requestId && user === this.hass?.user?.id && pair === this.pairId) {
+        if (pair && scope === 'played') this._items = [];
+        this._error = error.message || String(error);
+      }
+    } finally {
+      if (request === this._requestId && user === this.hass?.user?.id) this._busy = false;
+    }
+  }
+
+  async _clear() {
+    if (this.pairId || this._busy || !this.hass?.user?.id) return;
+    if (!this._confirmClear) {
+      this._confirmClear = true;
+      return;
+    }
+    const request = ++this._requestId;
+    const user = this.hass.user.id;
+    const entry = this.entryId;
+    const scope = this._scope;
+    this._busy = true;
+    this._error = '';
+    try {
+      await this.hass.callWS({ type: 'sboom/history_clear', scope, entry_id: entry });
+      if (
+        request !== this._requestId ||
+        user !== this.hass?.user?.id ||
+        entry !== this.entryId ||
+        scope !== this._scope
+      )
+        return;
+      this._items = [];
+      this._confirmClear = false;
+    } catch (error) {
+      if (request === this._requestId && user === this.hass?.user?.id)
+        this._error = error.message || String(error);
+    } finally {
+      if (request === this._requestId && user === this.hass?.user?.id) this._busy = false;
+    }
+  }
+
+  _play(item) {
+    if (
+      this.startBlocked ||
+      this._busy ||
+      item.playable === false ||
+      ['bluetooth', 'radio'].includes(item.kind)
+    )
+      return;
+    this.dispatchEvent(new CustomEvent('history-play', { detail: item, bubbles: true, composed: true }));
+  }
+
+  _sort(order) {
+    this._order = order;
+    this._load();
+  }
+
+  _setScope(scope) {
+    if (scope === this._scope) return;
+    this._scope = scope;
+    this._items = [];
+    this._load();
+  }
+
+  render() {
+    return html`<sberstack-tabs
+      label="Тип истории"
+      .items=${[
+        { id: 'played', label: 'Прослушанные' },
+        { id: 'launches', label: 'Мои запуски' },
+      ]}
+      .current=${this._scope}
+      @sberstack-tab=${(e) => this._setScope(e.detail.id)}
+      ><div slot=${this._scope}>
+        <p class="hint">
+          ${this._scope === 'played' ? (this.pairId ? 'История колонки, от которой получен текущий трек стереопары.' : 'Общая история выбранной колонки: музыка, запущенная из любого источника.') : 'Ваши успешные запуски из панели и сервиса Home Assistant.'}
+        </p>
+        <div class="toolbar">
+          <div class="orders" role="group" aria-label="Порядок истории">
+            <button
+              aria-pressed=${String(this._order === 'recent')}
+              ?disabled=${this._busy}
+              @click=${() => this._sort('recent')}
+            >
+              Недавние
+            </button>
+            <button
+              aria-pressed=${String(this._order === 'frequent')}
+              ?disabled=${this._busy}
+              @click=${() => this._sort('frequent')}
+            >
+              Частые
+            </button>
+          </div>
+          ${
+        !this.pairId && this._items.length
+          ? html`<button class="action clear" ?disabled=${this._busy} @click=${this._clear}>
+              ${this._confirmClear ? 'Подтвердить очистку' : this._scope === 'played' ? 'Очистить историю колонки' : 'Очистить мои запуски'}
+            </button>`
+          : nothing
+      }
+          ${
+        !this.pairId && this._confirmClear
+          ? html`<button
+              class="action"
+              @click=${() => {
+                this._confirmClear = false;
+              }}
+            >
+              Отмена
+            </button>`
+          : nothing
+      }
+        </div>
+        ${this._error ? html`<p class="error" role="alert">${this._error} <button class="action" @click=${this._load}>Повторить</button></p>` : nothing}
+        ${this._busy ? html`<p role="status">Загрузка истории…</p>` : nothing}
+        ${!this._items.length && !this._busy && !this._error ? html`<p class="empty">${this._scope === 'played' ? 'Здесь появятся треки, которые играет эта колонка.' : 'Здесь появятся ваши запуски из каталога. Найдите музыку и нажмите «Слушать».'}</p>` : nothing}
+        <ul>
+          ${this._items.map(
+      (item) =>
+        html`<li>
+          <button
+            class="item"
+            ?disabled=${this.startBlocked || this._busy || !targetFields(this.entryId, this.pairId) || item.playable === false}
+            @click=${() => this._play(item)}
+            aria-label=${item.playable === false ? item.title : `Слушать ${item.title || item.id}`}
+          >
+            ${item.cover_url ? html`<img src=${item.cover_url} alt="" loading="lazy" />` : html`<span class="art" aria-hidden="true">♪</span>`}
+            <span class="meta"
+              ><strong>${item.title || item.id}</strong
+              ><span
+                >${item.subtitle || item.kind}${item.playable === false ? (item.kind === 'bluetooth' ? ' · Bluetooth' : ' · Радио') : ''}</span
+              ></span
+            >
+            ${this._order === 'frequent' ? html`<span class="count">${item.count}×</span>` : nothing}
+            ${item.playable === false ? nothing : html`<span class="play" aria-hidden="true">▶</span>`}
+          </button>
+        </li>`,
+    )}
+        </ul>
+      </div></sberstack-tabs
+    >`;
+  }
+
+  static styles = css`
+    ${choiceStyles}
+    :host {
+      display: block;
+      color: var(--_text);
+      font: inherit;
+    }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .scopes {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .hint {
+      margin: 10px 0 18px;
+    }
+    .orders {
+      display: flex;
+      gap: 4px;
+      margin-right: auto;
+    }
+    p {
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--_secondary);
+    }
+    .error {
+      color: var(--error-color, #db4437);
+      overflow-wrap: anywhere;
+    }
+    .empty {
+      padding: 20px 0;
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 560px;
+      overflow-y: auto;
+    }
+    li + li {
+      border-top: 1px solid var(--_line);
+    }
+    .item {
+      font: inherit;
+      color: var(--_text);
+      cursor: pointer;
+      background: transparent;
+      border-radius: var(--_radius);
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      border: 0;
+      padding: 10px 4px;
+    }
+    .item:hover {
+      background: var(--_tint);
+    }
+    img,
+    .art {
+      width: 42px;
+      height: 42px;
+      border-radius: 6px;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+    .art {
+      display: grid;
+      place-items: center;
+      background: var(--_tint);
+      font-size: 23px;
+    }
+    .meta {
+      min-width: 0;
+      flex: 1;
+    }
+    strong,
+    .meta > span {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    strong {
+      font-size: 14px;
+      color: var(--_text);
+      font-weight: 500;
+    }
+    .meta > span {
+      font-size: 12px;
+      margin-top: 4px;
+    }
+    .count {
+      font-size: 12px;
+    }
+    .play {
+      color: var(--_accent);
+      font-size: 12px;
+      padding: 8px;
+    }
+  `;
+}
+
+define('sberstack-sound-history', StackHistory);

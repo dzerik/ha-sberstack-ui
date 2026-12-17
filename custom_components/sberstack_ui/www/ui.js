@@ -48,6 +48,7 @@ export const base = css`
     --_accent: var(--ss-accent, var(--primary-color, #00785d));
     --_surface: var(--ss-surface, var(--card-background-color, #fff));
     --_line: var(--ss-line, var(--divider-color, #dce5e2));
+    --_text: var(--ss-text, var(--primary-text-color, #162d2c));
     --_secondary: var(--ss-secondary, var(--secondary-text-color, #506664));
     --_radius: var(--ss-radius, 12px);
     --_tint: color-mix(in srgb, var(--_accent) 10%, var(--_surface));

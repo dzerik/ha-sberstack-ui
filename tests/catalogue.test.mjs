@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './card-fixture.mjs';
+
+async function boot(t, modules = { zvuk: true }, path = '/music') {
+  const p = await setup(t);
+  await p.evaluate(
+    async ({ modules, path }) => {
+      await import(url + 'panel.js');
+      entity(
+        'media_player.max',
+        'Яндекс Станция Макс',
+        'yandex_station',
+        { supported_features: 4608 },
+        'idle',
+      );
+      entity('media_player.tv', 'TV', 'cast', { supported_features: 512 }, 'idle');
+      if (modules.sboom_ha)
+        entity(
+          'media_player.pair',
+          'Стереопара',
+          'sboom_ha',
+          { pair_id: '504644658c6af35ed0548beb', supported_features: 512 },
+          'idle',
+        );
+      ha.panels.sberstack = { config: { modules } };
+      ha.services.zvuk = { play_track: {} };
+      window.ws = async (m) => {
+        if (m.type === 'zvuk/account') return { connected: false, revision: 'r', can_import: true };
+        if (m.type === 'zvuk/search' || m.type === 'sboom/search')
+          return { tracks: [{ id: '42', title: 'Back In Black', artists: ['AC/DC'] }] };
+        if (m.type === 'zvuk/music') return { playlists: [{ id: '9', title: 'Рок' }] };
+        if (m.type === 'zvuk/queue') return { track_ids: ['42'], index: 0, revision: 'abc' };
+        if (m.type === 'zvuk/track_meta') return { tracks: [{ id: '42', title: 'Back In Black' }] };
+        if (m.type === 'sboom/tools') return { favorites: [], schedule: [], profiles: {} };
+        if (m.type === 'sboom/queue') return { queue: [] };
+        if (m.type === 'sboom/devices') return { devices: [], pairs: [] };
+        return {};
+      };
+      ha.callWS = (m) => {
+        calls.push(m);
+        return ws(m);
+      };
+      const panel = (window.panel = document.createElement('sberstack-panel'));
+      panel.hass = ha;
+      panel.route = { path };
+      document.body.append(panel);
+    },
+    { modules, path },
+  );
+  return p;
+}
+test('without SBoom a user browses without an output, chooses an external player and requests one track', async (t) => {
+  const p = await boot(t);
+  const tab = (name) => p.getByRole('tab', { name, exact: true });
+  assert.equal(await tab('Каталог').count(), 1);
+  await tab('Каталог').click();
+  await p.getByText('Рок', { exact: true }).waitFor();
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await tab('Поиск').click();
+  const input = p.getByRole('searchbox');
+  await input.fill('AC/DC');
+  await input.press('Enter');
+  await p.getByText('Back In Black', { exact: true }).first().click();
+  await p.waitForFunction(() => calls.some((c) => Array.isArray(c)));
+  assert.deepEqual(await p.evaluate(() => calls.filter(Array.isArray)), [
+    ['zvuk', 'play_track', { player: 'media_player.max', track_id: '42' }],
+  ]);
+  assert.equal(await p.evaluate(() => calls.some((c) => c.type?.startsWith('sboom/'))), false);
+});
+test('a saved profile is imported only by confirming as the active user', async (t) => {
+  const p = await boot(t);
+  await p.getByRole('tab', { name: 'Библиотека', exact: true }).click();
+  await p.getByRole('button', { name: 'Перенести профиль из SBoom' }).click();
+  assert.equal(await p.evaluate(() => calls.some((c) => c.action === 'import_sboom')), false);
+  await p.getByRole('button', { name: 'Подтвердить' }).click();
+  await p.waitForFunction(() => calls.some((c) => c.action === 'import_sboom'));
+  assert.deepEqual(await p.evaluate(() => calls.find((c) => c.action === 'import_sboom')), {
+    type: 'zvuk/account',
+    action: 'import_sboom',
+    revision: 'r',
+  });
+});
+test('shared music switches destinations without playback, queue transfer requires explicit confirmation', async (t) => {
+  const p = await boot(t, { zvuk: true, sboom_ha: true });
+  await p.setViewportSize({ width: 320, height: 780 });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await p.getByRole('tab', { name: 'Очередь', exact: true }).click();
+  await p.getByText('Back In Black', { exact: true }).first().waitFor();
+  await p.getByLabel('Куда перенести').selectOption('media_player.tv');
+  assert.equal(await p.evaluate(() => calls.some((c) => c.action === 'transfer' || Array.isArray(c))), false);
+  await p.getByRole('button', { name: 'Перенести воспроизведение' }).click();
+  await p.getByRole('button', { name: 'Подтвердить' }).click();
+  await p.waitForFunction(() => calls.some((c) => c.action === 'transfer'));
+  assert.deepEqual(await p.evaluate(() => calls.find((c) => c.action === 'transfer')), {
+    type: 'zvuk/queue',
+    action: 'transfer',
+    revision: 'abc',
+    player: 'media_player.max',
+    destination: 'media_player.tv',
+  });
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+test('speaker tools and history are available without Zvuk, personal tabs are hidden', async (t) => {
+  const p = await boot(t, { sboom_ha: true });
+  await p.getByLabel('Сущность').selectOption('media_player.pair');
+  assert.equal(await p.getByRole('tab', { name: 'Библиотека' }).count(), 0);
+  await p.getByRole('tab', { name: 'Инструменты' }).click();
+  await p.getByRole('tab', { name: 'Сон', exact: true }).waitFor();
+  await p.getByRole('tab', { name: 'История', exact: true }).click();
+  await p.getByRole('tab', { name: 'Мои запуски', exact: true }).waitFor();
+  assert.equal(await p.evaluate(() => calls.some((c) => c.type?.startsWith('zvuk/'))), false);
+});
+
+test('unbound dashboard player never guesses an output or carries one across users', async (t) => {
+  const p = await setup(t);
+  await p.evaluate(async () => {
+    await import(url + 'cards.js');
+    entity('media_player.tv', 'TV', 'cast', { supported_features: 512 }, 'idle');
+    window.player = document.createElement('sberstack-player');
+    player.setConfig({});
+    player.hass = ha;
+    document.body.append(player);
+  });
+  const pick = p.getByLabel('Куда воспроизводить');
+  assert.equal(await pick.inputValue(), '');
+  await pick.selectOption('media_player.tv');
+  await p.locator('sberstack-music-block').waitFor();
+  await p.evaluate(() => {
+    player.hass = { ...ha, user: { id: 'guest' } };
+  });
+  assert.equal(await pick.inputValue(), '');
+  assert.deepEqual(await p.evaluate(() => calls), []);
+});

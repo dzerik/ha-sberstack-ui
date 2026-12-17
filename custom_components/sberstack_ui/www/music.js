@@ -42,7 +42,7 @@ function position(state) {
 }
 
 // The display registry does not contain config_entry_id. Never guess a speaker by its name.
-async function destination(hass, id) {
+export async function destination(hass, id) {
   const pair = hass.states[id]?.attributes.pair_id;
   if (pair) return { pair_id: pair };
   const record = await hass.callWS({ type: 'config/entity_registry/get', entity_id: id });
@@ -295,6 +295,18 @@ define(
       );
     }
     catalogue() {
+      const modules = modulesFor(this.hass);
+      if (modules.zvuk) {
+        this._catalogue ??= import('./sound/library.js' + q).catch(() => {
+          this.error = true;
+        });
+        return html`<sberstack-library
+          .modules=${modules}
+          .hass=${this.hass}
+          .entity=${this.id}
+          section="music"
+        ></sberstack-library>`;
+      }
       if (!this.native)
         return html`<sberstack-state
           .message=${this.t('Для запуска из Звука выберите колонку SBoom', 'Select an SBoom speaker for Zvuk playback')}

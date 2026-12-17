@@ -148,14 +148,14 @@ export const groups = [
     'Каталог и подборки',
     'sberstack-music',
     'Общий вид трека и поисковой выдачи. Профиль и библиотека переходят в Zvuk. Базовый поиск SBoom остаётся доступен отдельно.',
-    'sboom-browse sboom-account sboom-history sboom-track-row sboom-tile sboom-zvuk-actions sberstack-music',
+    'sboom-browse sboom-account sboom-history sboom-track-row sboom-tile sboom-zvuk-actions sberstack-music sberstack-library sberstack-sound-account sberstack-sound-history sberstack-sound-tile sberstack-sound-track-row sberstack-sound-zvuk-actions',
   ),
   group(
     'domain',
     'Инструменты колонки',
     'SBoom',
     'Перенести команды с явной целью. Генерация действий HA и управление устройством имеют разные последствия.',
-    'sboom-tools sboom-actions',
+    'sboom-tools sboom-actions sberstack-sound-tools sberstack-sound-actions',
   ),
   group(
     'domain',

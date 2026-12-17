@@ -8,6 +8,7 @@ define(
     static properties = {
       hass: { attribute: false },
       config: { state: true },
+      hideTarget: { attribute: false },
       kind: { attribute: false },
       disabled: { type: Boolean },
     };
@@ -59,7 +60,7 @@ define(
       const label = key === 'area' ? tr(h, 'Комната', 'Room') : tr(h, 'Сущность', 'Entity');
       return html`
         ${
-          key
+          key && !this.hideTarget
             ? html`<label
                 >${label}<select
                   ?disabled=${this.disabled}

@@ -1,0 +1,650 @@
+const v = new URL(import.meta.url).search;
+const { html, css, base, controls, define, LitElement, nothing } = await import('../ui.js' + v);
+const { destination } = await import('../music.js' + v);
+const { choices } = await import('../card-config.js' + v);
+const { musicItem } = await import('./music.js' + v);
+await Promise.all(
+  ['../kit', './account', './actions', './tools', './history', './tile', './track-row', './zvuk-actions'].map(
+    (x) => import(x + '.js' + v),
+  ),
+);
+const kinds = {
+  tracks: ['Треки', 'track'],
+  artists: ['Исполнители', 'artist'],
+  releases: ['Альбомы', 'release'],
+  playlists: ['Плейлисты', 'playlist'],
+  books: ['Книги', 'book'],
+  podcasts: ['Подкасты', 'podcast'],
+  items: ['Выпуски и главы', 'episode'],
+};
+const errors = {
+  not_connected: 'Подключите профиль Звука в «Библиотеке».',
+  expired: 'Обновите профиль в «Библиотеке».',
+  unauthorized: 'Нет доступа к плееру.',
+  account_changed: 'Профиль изменился. Обновите список.',
+  queue_changed: 'Очередь изменилась. Обновите список.',
+  unsupported_player: 'Выбранный плеер не поддерживает поток.',
+  unconfirmed: 'Плеер не подтвердил запуск. Проверьте оба устройства.',
+};
+const isExternal = (h, id) =>
+  h.entities?.[id]?.platform !== 'sboom_ha' &&
+  !!(h.states[id]?.attributes.supported_features & 512) &&
+  h.states[id]?.state !== 'unavailable';
+function label(item) {
+  const artists = Array.isArray(item.artists)
+    ? item.artists.map((a) => a.title || a.name || a).join(', ')
+    : item.artists;
+  return item.subtitle || artists || item.artist || '';
+}
+class Library extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    modules: { attribute: false },
+    section: {},
+    entity: { attribute: false },
+    busy: { state: true },
+    error: { state: true },
+    data: { state: true },
+    queue: { state: true },
+    tools: { state: true },
+    account: { state: true },
+    selected: { state: true },
+    add: { state: true },
+    transfer: { state: true },
+    query: { state: true },
+    transcode: { state: true },
+  };
+  static styles = [
+    base,
+    controls,
+    css`
+      :host {
+        container-type: inline-size;
+      }
+      .stack {
+        display: grid;
+        gap: 12px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .box {
+        padding: 14px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        flex-wrap: wrap;
+      }
+      .item {
+        flex: 1 1 152px;
+        display: flex;
+        justify-content: flex-start;
+        align-items: center;
+        min-width: 0;
+        text-align: left;
+        height: auto;
+        gap: 10px;
+        padding: 8px;
+        background: var(--_surface);
+      }
+      .item span {
+        display: grid;
+        min-width: 0;
+      }
+      small {
+        color: var(--_secondary);
+        font-weight: 400;
+      }
+      .item img {
+        width: 44px;
+        height: 44px;
+        border-radius: var(--_radius);
+        object-fit: cover;
+      }
+      .current {
+        border: 2px solid var(--_accent);
+      }
+      h3 {
+        margin: 8px 0 0;
+      }
+      .detail {
+        padding: 12px;
+        background: var(--_tint);
+        border-radius: var(--_radius);
+      }
+      .check {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .check input {
+        width: 20px;
+        height: 20px;
+      }
+      @container (max-width:300px) {
+        .row .item {
+          flex-basis: 100%;
+        }
+        .box {
+          padding: 8px;
+        }
+      }
+    `,
+  ];
+  get native() {
+    return !!this.modules?.sboom_ha && this.hass.entities?.[this.entity]?.platform === 'sboom_ha';
+  }
+  get output() {
+    return (
+      !!this.entity &&
+      !!this.hass.states[this.entity] &&
+      this.hass.states[this.entity].state !== 'unavailable' &&
+      (this.native || (this.modules.zvuk && isExternal(this.hass, this.entity)))
+    );
+  }
+  get scope() {
+    return JSON.stringify([
+      this.hass?.user?.id,
+      this.hass?.user?.is_admin,
+      this.section,
+      this.entity,
+      this.native,
+      this.output,
+      this.hass?.states?.[this.entity]?.attributes.pair_id,
+      this.modules?.zvuk,
+      this.modules?.sboom_ha,
+    ]);
+  }
+  connectedCallback() {
+    super.connectedCallback();
+    this.requestUpdate();
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.key = null;
+    this.ticket = null;
+  }
+  willUpdate() {
+    if (!this.hass || !this.modules || !this.section || this.key === this.scope) return;
+    const owner = this.hass.user?.id,
+      keep =
+        this.owner === owner &&
+        this.last === this.section &&
+        this.modules.zvuk &&
+        ['music', 'discover', 'spoken'].includes(this.section);
+    this.owner = owner;
+    this.last = this.section;
+    this.key = this.scope;
+    this.ticket = null;
+    if (!keep) {
+      this.query = '';
+      this.data = null;
+      this.pages = [];
+    }
+    this.busy = false;
+    this.error = '';
+    this.transfer = '';
+    this.transcode = false;
+    this.selected = this.add = this.home = this.tools = this.queue = this.account = null;
+    this.targets = [];
+    if (!keep || !this.data) this.init();
+  }
+  run(job) {
+    if (this.busy || !this.isConnected || this.key !== this.scope) return;
+    const ticket = (this.ticket = {}),
+      valid = () => this.ticket === ticket && this.isConnected && this.key === this.scope;
+    this.error = '';
+    this.busy = true;
+    const wait = async (promise) => {
+      const data = await promise;
+      if (!valid()) throw Error('obsolete');
+      return data;
+    };
+    return Promise.resolve()
+      .then(() => valid() && job(wait))
+      .catch((e) => {
+        if (valid())
+          this.error =
+            errors[e?.code] ||
+            (this.section === 'queue'
+              ? 'Не удалось обновить очередь. Проверьте состояние плееров.'
+              : 'Не удалось выполнить запрос. Проверьте подключение и доступ к плееру.');
+      })
+      .finally(() => {
+        if (valid()) this.busy = false;
+      });
+  }
+  ws(type, params = {}) {
+    return this.hass.callWS({ type, ...params });
+  }
+  async resolve(wait) {
+    if (!this.home) this.home = await wait(destination(this.hass, this.entity));
+    return this.home;
+  }
+  async equipment(wait) {
+    const target = await this.resolve(wait);
+    const [tools, state, devices] = await wait(
+      Promise.all([this.ws('sboom/tools', target), this.ws('sboom/state', target), this.ws('sboom/devices')]),
+    );
+    this.tools = tools;
+    this.state = state;
+    this.targets = [...devices.devices, ...devices.pairs].map((t) => ({ ...t, label: t.name }));
+    this.saveTools = async (patch) => {
+      try {
+        if (!this.isConnected || target !== this.home || this.key !== this.scope) return false;
+        const updated = await wait(this.ws('sboom/tools', { ...target, ...patch }));
+        this.tools = updated;
+        return true;
+      } catch {
+        return false;
+      }
+    };
+  }
+  init() {
+    const s = this.section;
+    if (s === 'discover')
+      return this.run(async (wait) => {
+        this.data = await wait(this.ws('zvuk/music', { action: 'discover' }));
+      });
+    if (s === 'library') return this.fetchAccount();
+    if (!this.output) return;
+    if (s === 'queue') return this.run((wait) => this.refreshQueue(wait));
+    if (this.native && s === 'history') return this.run((wait) => this.resolve(wait));
+    if (this.native && s === 'tools') return this.run((wait) => this.equipment(wait));
+  }
+  fetchAccount() {
+    return this.run(async (wait) => {
+      this.account = await wait(this.ws('zvuk/account', { action: 'status' }));
+    });
+  }
+  search(e) {
+    const query = e.detail.value.trim();
+    if (!query) return;
+    this.query = query;
+    this.pages = [];
+    this.data = this.selected = null;
+    this.run(async (wait) => {
+      if (this.section === 'spoken') {
+        this.data = await wait(this.ws('zvuk/music', { action: 'spoken_search', query }));
+        return;
+      }
+      if (/^[1-9]\d{0,19}$/.test(query) || /^https?:\/\//i.test(query)) {
+        const item = /^\d+$/.test(query)
+          ? { id: query, type: 'track', title: query }
+          : await wait(this.ws('zvuk/music', { action: 'resolve', url: query }));
+        if (item.type === 'track' && this.output) return this.start(wait, item);
+        if (item.type === 'track') {
+          this.data = { tracks: [item] };
+          return;
+        }
+        return this.open(wait, item);
+      }
+      this.data = await wait(this.ws('zvuk/search', { query, limit: 10 }));
+    });
+  }
+  async open(wait, item, more = false) {
+    const type = item.type || item.kind,
+      id = String(item.id);
+    const msg = { content_id: id };
+    let d;
+    if (type === 'artist' && more)
+      d = await wait(this.ws('zvuk/music', { action: 'discography', ...msg, cursor: this.data.cursor }));
+    else if (['artist', 'release'].includes(type)) d = await wait(this.ws('zvuk/' + type, msg));
+    else
+      d = await wait(
+        this.ws('zvuk/music', { action: type, ...msg, offset: more ? this.data.next_offset : 0 }),
+      );
+    if (!d) throw Error('no data');
+    if (!more) {
+      this.pages.push(this.data);
+      this.data = { ...d, parent: item };
+    } else {
+      const updated = { ...this.data, ...d };
+      for (const key of Object.keys(kinds)) if (d[key]) updated[key] = [...(this.data[key] || []), ...d[key]];
+      this.data = updated;
+    }
+    this.selected = null;
+  }
+  async start(wait, item) {
+    if (!this.output) throw Error('no output');
+    const song = musicItem(item);
+    if (!song) throw Error('invalid content');
+    if (song.kind === 'track' && this.modules.zvuk) {
+      return wait(
+        this.hass.callService('zvuk', 'play_track', {
+          player: this.entity,
+          track_id: song.id,
+          ...(this.transcode && !this.native ? { transcode: true } : {}),
+        }),
+      );
+    }
+    if (!this.native) throw Error('unsupported');
+    const target = await this.resolve(wait);
+    return wait(
+      this.ws('sboom/play', {
+        ...target,
+        kind: song.kind,
+        content_id: song.id,
+        history_item: { title: song.title, subtitle: song.subtitle },
+      }),
+    );
+  }
+  async inspect(wait, item) {
+    if (this.modules.zvuk) this.account = await wait(this.ws('zvuk/account', { action: 'status' }));
+    if (this.native && this.output) await this.equipment(wait);
+    this.selected = musicItem(item, item.pt || item.kind || item.type || 'track');
+  }
+
+  async requestQueue(wait, action, params = {}) {
+    if (!this.output) throw Error('missing');
+    if (this.native) {
+      const target = await this.resolve(wait);
+      return wait(this.ws('sboom/radio', { action, ...target, ...params }));
+    }
+    return wait(this.ws('zvuk/queue', { action, player: this.entity, ...params }));
+  }
+  async refreshQueue(wait) {
+    const q = await this.requestQueue(wait, 'status');
+    if (this.native) {
+      const tracks = q.tracks?.length ? q.tracks : (await wait(this.ws('sboom/queue', this.home))).queue;
+      this.queue = { ...q, index: q.current_index ?? -1, tracks: tracks || [] };
+      return;
+    }
+    const ids = q.track_ids || [],
+      start = Math.max(0, q.index - 20);
+    const meta = ids.length
+      ? await wait(this.ws('zvuk/track_meta', { ids: ids.slice(start, start + 200) }).catch(() => ({})))
+      : {};
+    const map = new Map(meta.tracks?.map((t) => [String(t.id), t]));
+    this.queue = { ...q, tracks: ids.map((id) => map.get(id) || { id, title: 'Трек ' + id }) };
+  }
+  action(action, params = {}) {
+    this.run(async (wait) => {
+      const rev = this.queue?.revision;
+      const extra = rev ? { revision: rev } : {};
+      if (!this.native && this.transcode && ['start', 'personal'].includes(action)) extra.transcode = true;
+      await this.requestQueue(wait, action, { ...extra, ...params });
+      if (action === 'transfer') {
+        this.dispatchEvent(new CustomEvent('output-changed', { detail: params.destination }));
+        return;
+      }
+      if (this.section === 'queue') await this.refreshQueue(wait);
+      else this.notice('Запрос отправлен');
+    });
+  }
+  enqueue(id) {
+    this.run(async (wait) => {
+      const q = await this.requestQueue(wait, 'status');
+      if (!this.native && !q.revision) {
+        this.error = 'Сначала запустите очередь из альбома или раздела «Подбор».';
+        return;
+      }
+      await this.requestQueue(wait, 'enqueue', {
+        ...(this.native ? { content_id: String(id), position: 'end' } : { track_ids: [String(id)] }),
+        ...(q.revision ? { revision: q.revision } : {}),
+      });
+      this.notice('Трек добавлен в очередь');
+    });
+  }
+  notice(message) {
+    this.renderRoot.querySelector('sberstack-toast')?.show(message, 'success', 3500);
+  }
+  renderQueue() {
+    const q = this.queue;
+    if (!q) return nothing;
+    const targets = choices(this.hass, 'player').filter(
+      ([id]) => id !== this.entity && isExternal(this.hass, id),
+    );
+    const canMove =
+      !this.native &&
+      q.revision &&
+      targets.length &&
+      this.hass.states[this.entity]?.attributes.supported_features & 4096;
+    const transferTo = targets.find(([id]) => id === this.transfer);
+    return html`<div class="row">
+        <button ?disabled=${this.busy} @click=${this.init}>Обновить</button>
+        ${q.revision ? html`<sberstack-confirm .hass=${this.hass} .disabled=${this.busy} label="Очистить очередь" .target=${this.entity} message="Убрать запланированные треки?" @sberstack-confirm=${() => this.action('clear')}></sberstack-confirm>` : nothing}
+      </div>
+      ${
+       canMove
+         ? html`<label
+               >Куда перенести<select @change=${(e) => (this.transfer = e.target.value)}>
+                 <option value="" ?selected=${!transferTo}>Выберите плеер</option>
+                 ${targets.map(([id, name]) => html`<option value=${id} ?selected=${this.transfer === id}>${name}</option>`)}
+               </select></label
+             >
+             <sberstack-confirm
+               .hass=${this.hass}
+               label="Перенести воспроизведение"
+               .disabled=${this.busy || !transferTo}
+               .target=${transferTo?.[0] || ''}
+               message="Трек начнётся заново. Исходный плеер остановится после подтверждения запуска."
+               @sberstack-confirm=${() => this.action('transfer', { destination: this.transfer })}
+             ></sberstack-confirm>`
+         : nothing
+     }
+      ${
+       !q.tracks.length
+         ? html`<p>Очередь пуста</p>`
+         : q.tracks.map((t, i) => {
+             const id = String(t.id ?? t.track_id),
+               select = this.native ? { content_id: id } : { index: i };
+             return html`<div class="row">
+               <button
+                 class=${q.index === i ? 'item current' : 'item'}
+                 ?disabled=${this.busy || q.index === i || !/^\d+$/.test(id)}
+                 @click=${() => (q.revision ? this.action('select', select) : this.run((w) => this.start(w, t)))}
+               >
+                 <span><b>${t.title || id}</b><small>${label(t)}</small></span>
+               </button>
+               ${
+           q.revision && i > q.index
+             ? html` <button
+                   ?disabled=${this.busy || i <= q.index + 1}
+                   @click=${() => this.action('move', { ...select, to_index: i - 1 })}
+                 >
+                   Выше
+                 </button>
+                 <button ?disabled=${this.busy} @click=${() => this.action('remove', select)}>Убрать</button>`
+             : nothing
+         }
+             </div>`;
+           })
+     }`;
+  }
+  renderRadio() {
+    return html`<label
+        >Настроение<input type="range" min="0" max="1" step=".05" value=".5" id="mood"
+      /></label>
+      <label>Энергия<input type="range" min="0" max="1" step=".05" value=".5" id="energy" /></label>
+      <div class="row">
+        <button
+          class="primary"
+          ?disabled=${this.busy}
+          @click=${() => {
+       const values = {
+         kind: 'wave',
+         mood: Number(this.renderRoot.getElementById('mood').value),
+         energy: Number(this.renderRoot.getElementById('energy').value),
+       };
+       if (this.native) return this.action('start', values);
+       this.run(async (w) => {
+         const tracks = (await w(this.ws('zvuk/music', { action: 'radio', ...values }))).tracks;
+         if (!tracks.length) throw Error('no tracks');
+         await this.requestQueue(w, 'start', {
+           track_ids: tracks.map((t) => String(t.id)),
+           transcode: !!this.transcode,
+         });
+         this.notice('Запрос отправлен');
+       });
+     }}
+        >
+          Включить подбор</button
+        >${this.modules.zvuk ? html`<button ?disabled=${this.busy} @click=${() => this.action('personal')}>Мой поток</button>` : nothing}
+      </div>`;
+  }
+  renderProfile() {
+    if (!this.account) return nothing;
+    return html`<sberstack-sound-account
+      .hass=${this.hass}
+      .account=${this.account}
+      .addTrackId=${this.add}
+      .canOpenActions=${true}
+      @sberstack-sound-account-changed=${this.fetchAccount}
+      @sberstack-sound-account-play=${(e) => this.run((w) => this.start(w, e.detail))}
+      @sberstack-sound-account-actions=${(e) => this.run((w) => this.inspect(w, e.detail))}
+      @sberstack-sound-account-podcast=${(e) => this.run((w) => this.open(w, { ...e.detail, type: 'podcast' }))}
+      @sberstack-sound-account-flow=${() => this.action('personal')}
+      @sberstack-sound-account-add-done=${() => (this.add = null)}
+    ></sberstack-sound-account>`;
+  }
+  renderActions() {
+    const item = this.selected;
+    if (!item) return nothing;
+    if (this.native && this.home)
+      return html`<sberstack-sound-actions
+        .hass=${this.hass}
+        .item=${item}
+        .tools=${this.tools}
+        .account=${this.account}
+        .home=${this.home}
+        .targets=${this.targets}
+        .saveTools=${this.saveTools}
+        @dismiss=${() => (this.selected = null)}
+      ></sberstack-sound-actions>`;
+    return html`<div class="stack detail">
+      <b>${item.title}</b>
+      ${
+        this.account?.connected
+          ? html`<sberstack-sound-zvuk-actions
+                .hass=${this.hass}
+                .item=${item}
+                .account=${this.account}
+              ></sberstack-sound-zvuk-actions>
+              ${
+         item.kind === 'track'
+           ? html`<button
+               @click=${() => {
+                 this.add = item.id;
+                 this.selected = null;
+               }}
+             >
+               В плейлист
+             </button>`
+           : nothing
+       }`
+          : html`<small>Подключите профиль Звука в «Библиотеке»</small>`
+      }
+      <button @click=${() => (this.selected = null)}>Закрыть</button>
+    </div>`;
+  }
+
+  row(item, kind) {
+    const play = ['track', 'chapter', 'episode'].includes(kind),
+      track = kind === 'track';
+    const canPlay = this.output && (track || this.native);
+    return html`<div class="row">
+      <button
+        class="item"
+        ?disabled=${this.busy || (play && !canPlay)}
+        @click=${() => this.run((w) => (play ? this.start(w, item) : this.open(w, { ...item, type: kind })))}
+      >
+        ${item.cover_url?.startsWith('https://') ? html`<img src=${item.cover_url} alt="" loading="lazy" referrerpolicy="no-referrer" />` : nothing}
+        <span><b>${item.title}</b><small>${label(item)}</small></span>
+      </button>
+      ${track && canPlay ? html`<button aria-label=${'В очередь · ' + item.title} ?disabled=${this.busy} @click=${() => this.enqueue(item.id)}>+</button>` : nothing}
+      ${track || (!play && !['book', 'podcast'].includes(kind)) ? html`<button aria-label=${'Действия · ' + item.title} ?disabled=${this.busy} @click=${() => this.run((w) => this.inspect(w, { ...item, kind }))}>…</button>` : nothing}
+    </div>`;
+  }
+  results() {
+    const data = this.data;
+    if (!data) return nothing;
+    const groups = Object.keys(kinds).filter((k) => data[k]?.length),
+      p = data.parent;
+    return html`${
+      p
+        ? html`<div class="row">
+              <button
+                ?disabled=${this.busy}
+                @click=${() => {
+                  this.data = this.pages.pop();
+                  this.selected = null;
+                }}
+              >
+                Назад</button
+              ><b>${p.title}</b>
+            </div>
+            ${this.output && data.tracks?.length ? html`<button class="primary" ?disabled=${this.busy} @click=${() => (this.native ? this.run((w) => this.start(w, { ...p, kind: p.type })) : this.action('start', { track_ids: data.tracks.map((t) => String(t.id)) }))}>${this.native ? 'Включить' : 'Включить загруженные треки · ' + data.tracks.length}</button>` : nothing}`
+        : nothing
+    }
+    ${
+       !groups.length
+         ? html`<p>Ничего не найдено</p>`
+         : groups.map(
+             (k) =>
+               html`<h3>${kinds[k][0]}</h3>
+                 ${data[k].map((item) => this.row(item, kinds[k][1]))}`,
+           )
+     }
+    ${p && (data.next_offset != null || data.cursor) ? html`<button @click=${() => this.run((w) => this.open(w, p, true))} ?disabled=${this.busy}>Показать ещё</button>` : nothing}`;
+  }
+  body() {
+    const s = this.section;
+    if ((s === 'library' && !this.data) || this.add) return this.renderProfile();
+    if (['music', 'spoken', 'discover', 'library'].includes(s))
+      return html` ${
+        s === 'music' || s === 'spoken'
+          ? html`<sberstack-search
+              .label=${s === 'spoken' ? 'Название книги или подкаста' : 'Трек, исполнитель, ссылка или ID'}
+              .action=${this.output && s === 'music' && /^(?:[1-9]\d*|https?:\/\/)/i.test(this.query.trim()) ? 'Включить' : 'Найти'}
+              .value=${this.query}
+              .disabled=${this.busy}
+              @sberstack-query=${(e) => (this.query = e.detail.value)}
+              @sberstack-submit=${this.search}
+            ></sberstack-search>`
+          : nothing
+      }
+      ${s === 'spoken' && !this.native ? html`<small>Для запуска глав и выпусков выберите колонку SBoom</small>` : nothing}
+      ${this.results()}`;
+    if (!this.output) return nothing;
+    if (s === 'queue') return this.renderQueue();
+    if (s === 'radio') return this.renderRadio();
+    if (!this.native) return html`<small>Выберите колонку или стереопару SBoom</small>`;
+    if (!this.home) return nothing;
+    const { entry_id, pair_id } = this.home;
+    if (s === 'history')
+      return html`<sberstack-sound-history
+        .entryId=${entry_id}
+        .pairId=${pair_id}
+        .hass=${this.hass}
+        .startBlocked=${this.busy}
+        @history-play=${(e) => this.run((w) => this.start(w, e.detail))}
+      ></sberstack-sound-history>`;
+    return this.tools
+      ? html`<sberstack-sound-tools
+          .hass=${this.hass}
+          .entryId=${entry_id}
+          .pairId=${pair_id}
+          .state=${this.state}
+          .targets=${this.targets}
+          .tools=${this.tools}
+          .saveTools=${this.saveTools}
+          @toast=${(e) => this.notice(e.detail.message)}
+          @command-done=${this.init}
+        ></sberstack-sound-tools>`
+      : nothing;
+  }
+  render() {
+    if (!this.hass || !this.modules || !this.section) return nothing;
+    return html`<div class="stack box">
+      ${!this.output ? html`<small>Выберите доступный плеер для запуска музыки</small>` : !this.native && this.section !== 'queue' ? html`<label class="check"><input type="checkbox" .checked=${!!this.transcode} @change=${(e) => (this.transcode = e.target.checked)} />Перекодировать в MP3</label>` : nothing}
+      ${this.busy ? html`<sberstack-state kind="busy" message="Подождите…"></sberstack-state>` : nothing}
+      ${this.error ? html`<div role="alert">${this.error} <button @click=${this.init}>Обновить</button></div>` : nothing}
+      <sberstack-toast></sberstack-toast>
+      ${this.renderActions()} ${this.body()}
+    </div>`;
+  }
+}
+define('sberstack-library', Library);

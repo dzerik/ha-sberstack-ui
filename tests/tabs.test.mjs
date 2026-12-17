@@ -134,7 +134,9 @@ test('music keeps one target and per-tab editor settings on changes but not acro
   assert.equal(await p.getByLabel('Название').inputValue(), '');
   assert.equal(await p.locator('a[href="/sberstack/music"]').count(), 1);
   await p.evaluate(() => change({ zvuk: true }));
-  assert.equal(await p.getByRole('tablist').count(), 0);
+  assert.equal(await p.getByRole('tab', { name: 'Колонка' }).count(), 0);
+  assert.equal(await p.getByRole('tab', { name: 'Каталог' }).count(), 1);
+  await p.getByRole('tab', {name:'Плеер'}).click();
   assert.equal(await p.getByLabel('Сущность').inputValue(), 'media_player.home');
   assert.equal(await p.getByLabel('Название').inputValue(), 'Личный плеер');
   await p.evaluate(() => change({ sboom_ha: true, zvuk: true }, { id: 'guest', is_admin: false }));
