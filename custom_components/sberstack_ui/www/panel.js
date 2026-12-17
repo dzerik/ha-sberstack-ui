@@ -1,6 +1,7 @@
 const q = new URL(import.meta.url).search;
 const { html, css, base, define, LitElement, icon, nothing } = await import('./ui.js' + q);
 const { sections, selectPage } = await import('./model.js' + q);
+await import('./blocks.js' + q);
 const texts = {
   ru: {
     tracks: 'Колонки и музыкальные сервисы',
@@ -66,11 +67,7 @@ function viewFor(host, navigated) {
     /* Optional preference */
   }
   const current = selectPage(ids, path, saved);
-  if (
-    navigated &&
-    saved !== current &&
-    path.split(/[?#]/)[0].split('/').filter(Boolean).at(-1) === current
-  ) {
+  if (navigated && saved !== current && path.split(/[?#]/)[0].split('/').filter(Boolean).at(-1) === current) {
     try {
       localStorage.setItem(key, current);
     } catch {
@@ -225,9 +222,7 @@ define(
     _link(id, href, title, description) {
       return html`<a href=${href}
         ><span class="glyph">${icon(id)}</span>
-        <span
-          ><strong>${title}</strong>${description ? html`<small>${description}</small>` : nothing}</span
-        >
+        <span><strong>${title}</strong>${description ? html`<small>${description}</small>` : nothing}</span>
         ${icon('arrow')}</a
       >`;
     }
@@ -242,8 +237,8 @@ define(
                 .label=${t.search}
                 .value=${this.query}
                 @sberstack-query=${(event) => {
-                this.query = event.detail.value;
-              }}
+                  this.query = event.detail.value;
+                }}
               ></sberstack-search>`
             : nothing
         }
@@ -295,6 +290,7 @@ define(
           <sberstack-nav .items=${items} .current=${current} .label=${t.nav}></sberstack-nav>
           <article>
             <h1>${t[current]}</h1>
+            ${this.hass.states ? html`<sberstack-blocks .hass=${this.hass} .music=${view.music} .page=${current}></sberstack-blocks>` : nothing}
             ${this._section(view)}
           </article>
         </main>`;

@@ -115,7 +115,7 @@ await hass.callService('button', 'press', { entity_id: entityId });
 
 Изменить `www/panel.js` и `README.md`. Создать `www/dashboard.js`, `tests/dashboard.test.mjs`. Чистая функция `appendCard(config, viewIndex, sectionIndex, card)` возвращает новый документ. Пользователь выбирает доступный дашборд в режиме хранения HA, страницу и секцию. Для обычной страницы секция не нужна.
 
-- [ ] Проверить обе формы страницы, отказ для автоматически создаваемых представлений, отсутствие прав и конкурентную правку.
+- [x] Проверить обе формы страницы, отказ для автоматически создаваемых представлений, отсутствие прав и конкурентную правку.
 
 ```js
 const original = { views: [{ cards: [] }] };
@@ -124,8 +124,8 @@ assert.deepEqual(appendCard(original, 0, null, card).views[0].cards, [card]);
 assert.deepEqual(original.views[0].cards, []);
 ```
 
-- [ ] Запустить `node --test tests/dashboard.test.mjs`. Ожидается отсутствие модуля.
-- [ ] Добавить в панель выбор блока, предпросмотр, настройку и кнопку «Добавить на дашборд». Применять белый список полей конфигурации. Чтение через `lovelace/dashboards/list` и `lovelace/config`. Блокировать повторное нажатие. Перед сохранением сравнить свежую конфигурацию с исходной. При ошибке подтверждения записи показать результат проверки, без повторного сохранения.
+- [x] Запустить `node --test tests/dashboard.test.mjs`. Ожидается отсутствие модуля.
+- [x] Добавить в панель выбор блока, предпросмотр, настройку и кнопку «Добавить на дашборд». Применять белый список полей конфигурации. Чтение через `lovelace/dashboards/list` и `lovelace/config`. Блокировать повторное нажатие. Перед сохранением сравнить свежую конфигурацию с исходной. При ошибке подтверждения записи показать результат проверки, без повторного сохранения.
 
 ```js
 const current = await hass.callWS({ type: 'lovelace/config', url_path, force: true });
@@ -134,4 +134,4 @@ const config = appendCard(current, viewIndex, sectionIndex, card);
 await hass.callWS({ type: 'lovelace/config/save', url_path, config });
 ```
 
-- [ ] На узком и широком экране проверить редактор, добавление, отмену и повторное открытие. Выполнить `npm test`, `.venv/bin/python -m pytest -q`, `.venv/bin/ruff check custom_components tests/test_panel.py` и `git diff --check`. Сделать `git commit -m "feat: добавлять блоки панели SberStack на дашборд"`. Временную установку тестировать только на изолированном HA.
+- [x] На узком и широком экране проверить редактор, добавление, отмену и повторное открытие. Выполнить `npm test`, `.venv/bin/python -m pytest -q`, `.venv/bin/ruff check custom_components tests/test_panel.py` и `git diff --check`. Сделать `git commit -m "feat: добавлять блоки панели SberStack на дашборд"`. Временную установку тестировать только на изолированном HA.
