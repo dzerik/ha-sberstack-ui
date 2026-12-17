@@ -136,6 +136,7 @@ define(
         music: this.t('Музыка', 'Music'),
         home: this.t('Дом', 'Home'),
         bridge: this.t('Мост', 'Bridge'),
+        diagnostics: this.t('Диагностика', 'Diagnostics'),
       };
       return ids.length
         ? ids.map(

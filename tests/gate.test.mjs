@@ -1,0 +1,288 @@
+/** Экраны MQTT-SberGate с изолированной шиной команд HA. */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { gallery } from './browser.mjs';
+import { translations, t as text } from '../custom_components/sberstack_ui/www/gate/localize.js';
+import { MessageBus } from '../custom_components/sberstack_ui/www/gate/message-bus.js';
+import {
+  filterMessages,
+  buildCommandPayload,
+  copyableText,
+} from '../custom_components/sberstack_ui/www/gate/utils.js';
+
+async function gate(t, { admin = true, screen = 'bridge', width = 360, path = '/bridge' } = {}) {
+  const { page, errors } = await gallery(t, { blank: true });
+  t.after(() => assert.deepEqual(errors, []));
+  await page.setViewportSize({ width, height: 800 });
+  await page.evaluate(
+    async ({ admin, screen, path }) => {
+      await import('/custom_components/sberstack_ui/www/gate/index.js?v=1');
+      window.calls = [];
+      window.log = [];
+      window.active = new Set();
+      const bridge = document.createElement('sberstack-gate');
+      bridge.hass = {
+        language: 'ru',
+        user: { id: 'a', is_admin: admin },
+        states: {},
+        connection: {
+          subscribeMessage: async (cb, req) => {
+            active.add(req.type);
+            if (req.type.endsWith('/subscribe_messages')) cb({ snapshot: window.log });
+            return () => active.delete(req.type);
+          },
+        },
+        callWS: async (req) => {
+          if (!req.type.startsWith('sber_mqtt_bridge/')) throw Error(req.type);
+          const command = req.type.split('/')[1];
+          calls.push(command);
+          switch (command) {
+            case 'devices':
+              return {
+                devices: [
+                  {
+                    entity_id: 'switch.desk',
+                    name: 'Лампа',
+                    features: ['on_off'],
+                    sber_category: 'relay',
+                    is_online: true,
+                    state: 'on',
+                  },
+                ],
+                total: 1,
+                cloud_known_count: 1,
+              };
+            case 'status':
+              return {
+                version: '2.0.0',
+                phase: 'disconnected',
+                connected: false,
+                connection_error: { kind: 'certificate' },
+              };
+            case 'get_settings':
+              return {
+                settings: { config_settle_delay: 7 },
+                defaults: { config_settle_delay: 3 },
+                limits: { config_settle_delay: { min: 1, max: 32 } },
+              };
+            case 'inspect_certificate':
+              return { certificate: { fingerprint: '00:AB:CD', valid_now: true, hostname_matches: true } };
+            case 'feature_labels':
+              return { titles: { on_off: 'Питание' }, language: 'ru', enum_labels: {} };
+            case 'list_categories':
+              return {
+                categories: [{ group: 'a', id: 'light', label: 'Свет' }],
+                groups: [{ id: 'a', label: 'Управление' }],
+              };
+            case 'raw_config':
+            case 'raw_states':
+              return { payload: '{"devices":{}}' };
+            case 'replay_message':
+            case 'inject_sber_message':
+              return { handled: true, suffix: 'commands' };
+            default:
+              return {};
+          }
+        },
+      };
+      bridge.page = screen;
+      bridge.route = { path };
+      document.body.style.margin = '0';
+      document.body.append(bridge);
+      window.bridge = bridge;
+      await bridge.updateComplete;
+    },
+    { admin, screen, path },
+  );
+  return page;
+}
+
+const tab = (page, name) => page.getByRole('tab', { name, exact: true });
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const calls = (page) => page.evaluate(() => calls.slice());
+
+test('Мост скрыт от обычного пользователя, запросов и подписок нет', async (t) => {
+  const page = await gate(t, { admin: false, screen: 'diagnostics' });
+  assert.equal(await page.locator('sberstack-gate-view').count(), 0);
+  assert.deepEqual(await calls(page), []);
+  assert.equal(await page.evaluate(() => active.size), 0);
+});
+
+test('При смене пользователя закрываются мастер, черновики и предыдущий сеанс', async (t) => {
+  const page = await gate(t);
+  await page.getByRole('button', { name: /Добавить устройство/ }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.evaluate(() => {
+    bridge.hass = { ...bridge.hass, user: { id: 'b', is_admin: true } };
+  });
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  await page.getByText('Лампа', { exact: true }).waitFor();
+  await page.evaluate(() => {
+    bridge.hass = { ...bridge.hass, user: { id: 'b', is_admin: false } };
+  });
+  await page.locator('sberstack-gate-view').waitFor({ state: 'detached' });
+  assert.equal((await calls(page)).filter((c) => c === 'devices').length, 2);
+});
+
+for (const width of [320, 450, 1250]) {
+  test(`Настройки TLS доступны без MQTT, ширина ${width}`, async (t) => {
+    const page = await gate(t, { width, path: '/bridge/tls' });
+    await page.getByText('Сертификат брокера', { exact: true }).waitFor();
+    assert.equal(await tab(page, 'Настройки').getAttribute('aria-selected'), 'true');
+    const field = page.locator('input[max="32"]');
+    assert.equal(await field.inputValue(), '7');
+    assert.ok(!(await calls(page)).includes('inspect_certificate'));
+    await button(page, 'Проверить').click();
+    await button(page, 'Доверять сертификату').click();
+    await page
+      .getByRole('dialog')
+      .getByText(/00:AB:CD/)
+      .first()
+      .waitFor();
+    await button(page, 'Отмена').click();
+    assert.ok(!(await calls(page)).includes('trust_certificate'));
+    for (const name of ['Состояние', 'Устройства']) {
+      await tab(page, name).click();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name);
+    }
+    await page.getByRole('searchbox').fill('другая сущность');
+    await page.getByText('Лампа', { exact: true }).waitFor({ state: 'hidden' });
+    await page.getByRole('searchbox').fill('desk');
+    await page.getByText('Лампа', { exact: true }).waitFor();
+    const scripts = await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .map((e) => new URL(e.name))
+        .filter((u) => u.pathname.endsWith('.js'))
+        .map((u) => u.pathname + u.search),
+    );
+    assert.ok(scripts.length > 15);
+    assert.ok(
+      scripts.every((url) => url.startsWith('/custom_components/sberstack_ui/www/') && url.endsWith('?v=1')),
+    );
+    assert.equal(scripts.filter((url) => url.includes('/vendor/lit.js')).length, 1);
+  });
+}
+
+test('Вкладки диагностики меняют подписку, вложенные вкладки не меняют источник', async (t) => {
+  const page = await gate(t, { screen: 'diagnostics', width: 320 });
+  for (const name of [
+    'MQTT',
+    'Хронология обмена',
+    'Подтверждение команд',
+    'Изменения состояний',
+    'Повтор и вброс',
+    'Проверка по схеме',
+    'Почему не работает?',
+  ]) {
+    await tab(page, name).click();
+    assert.equal(await tab(page, name).getAttribute('aria-selected'), 'true');
+    if (name === 'Проверка по схеме') {
+      await tab(page, 'Хронология').click();
+      assert.equal(await tab(page, name).getAttribute('aria-selected'), 'true');
+      assert.equal(await tab(page, 'Хронология').getAttribute('aria-selected'), 'true');
+    }
+    assert.equal(await page.evaluate(() => active.size), name === 'Почему не работает?' ? 0 : 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name);
+    assert.deepEqual(
+      await page
+        .getByRole('tablist')
+        .evaluateAll((lists) => lists.map((el) => el.getAttribute('aria-orientation'))),
+      name === 'Проверка по схеме' ? ['vertical', 'vertical'] : ['vertical'],
+    );
+  }
+  assert.ok((await calls(page)).every((c) => ['devices', 'status', 'feature_labels'].includes(c)));
+  await tab(page, 'MQTT').click();
+  await page.evaluate(() => bridge.remove());
+  assert.equal(await page.evaluate(() => active.size), 0);
+});
+
+test('Повтор и ручная команда выполняются только после подтверждения получателя', async (t) => {
+  const page = await gate(t, { screen: 'diagnostics', width: 1250 });
+  await page.evaluate(() => {
+    window.log = [
+      { time: 100, direction: 'in', topic: 'down/commands', payload: '{"devices":{"light.bedroom":{}}}' },
+    ];
+  });
+  await tab(page, 'Повтор и вброс').click();
+  for (const [label, target, command] of [
+    ['Вбросить', 'switch.example', 'inject_sber_message'],
+    ['Повторить', 'light.bedroom', 'replay_message'],
+  ]) {
+    await button(page, label).click();
+    await page.getByRole('dialog').getByText(new RegExp(target)).first().waitFor();
+    await button(page, 'Отмена').click();
+    assert.ok(!(await calls(page)).includes(command));
+    await button(page, label).click();
+    await button(page, 'Подтвердить').click();
+    assert.equal((await calls(page)).filter((c) => c === command).length, 1);
+  }
+  await tab(page, 'MQTT').click();
+  await button(page, 'Загрузить конфигурацию').click();
+  await button(page, 'Отправить конфигурацию в Сбер').click();
+  assert.ok(!(await calls(page)).includes('send_raw_config'));
+  await button(page, 'Подтвердить').click();
+  assert.equal((await calls(page)).filter((c) => c === 'send_raw_config').length, 1);
+});
+
+test('Версии словаря, плейсхолдеры и неизвестные ключи', () => {
+  assert.deepEqual(Object.keys(translations.ru).sort(), Object.keys(translations.en).sort());
+  for (const key of Object.keys(translations.ru)) {
+    const placeholders = (value) => Array.from(value.matchAll(/\{(\w+)\}/g), (m) => m[1]).sort();
+    assert.deepEqual(placeholders(translations.ru[key]), placeholders(translations.en[key]), key);
+  }
+  assert.equal(text({ language: 'ru-RU' }, 'tab.settings'), 'Настройки');
+  assert.equal(text({ language: 'ru' }, 'missing.key'), 'missing.key');
+});
+
+test('Общий журнал моста снимает отложенную подписку после ухода со страницы', async () => {
+  let opened = 0,
+    closed = 0,
+    resolve;
+  const hass = {
+    connection: {
+      subscribeMessage: () => {
+        opened++;
+        return new Promise((r) => (resolve = r));
+      },
+    },
+  };
+  const bus = new MessageBus();
+  const first = bus.subscribe(hass, () => {}),
+    second = bus.subscribe(hass, () => {});
+  assert.equal(opened, 1);
+  first();
+  second();
+  second();
+  resolve(() => closed++);
+  await Promise.resolve();
+  assert.equal(closed, 1);
+});
+
+test('Редактор и копирование сохраняют полный JSON команды', () => {
+  const values = [{ key: 'on_off', value: { type: 'BOOL', bool_value: true } }];
+  const payload = buildCommandPayload('switch.room', values);
+  assert.equal(copyableText(JSON.parse(payload)), payload);
+  assert.deepEqual(JSON.parse(payload).devices['switch.room'].states, values);
+  assert.equal(copyableText(payload), payload);
+  assert.equal(copyableText(null), '');
+});
+
+test('Выборка журнала учитывает направление, содержимое и исходный порядок', () => {
+  const messages = [
+    { direction: 'out', topic: 'up/status', payload: 'switch.one' },
+    { direction: 'in', topic: 'down/commands', payload: 'switch.one' },
+    { direction: 'in', topic: 'down/commands', payload: 'switch.two' },
+  ];
+  assert.deepEqual(filterMessages(messages, { direction: 'in', query: 'SWITCH.ONE' }), [messages[1]]);
+  assert.deepEqual(filterMessages(messages, { direction: 'in' }), messages.slice(1));
+});
+
+test('Отмена очистки экспорта не меняет сохранённые устройства', async (t) => {
+  const page = await gate(t);
+  await page.getByRole('button', { name: /Обслуживание/ }).click();
+  await button(page, 'Убрать все').click();
+  await button(page, 'Отмена').click();
+  assert.ok(!(await calls(page)).includes('clear_all'));
+  await page.getByText('Лампа', { exact: true }).waitFor();
+});

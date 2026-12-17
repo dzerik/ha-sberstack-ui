@@ -1,7 +1,7 @@
 const q = new URL(import.meta.url).search;
-const { html, css, base, define, LitElement, icon, nothing } = await import('./ui.js' + q);
-const { sections, selectPage, modulesFor } = await import('./model.js' + q);
-await import('./blocks.js' + q);
+const { html, css, base, controls, define, LitElement, icon, nothing } = await import('./ui.js' + q);
+const { sections, selectPage, modulesFor, inspectModules, routeParts } = await import('./model.js' + q);
+await Promise.all([import('./blocks.js' + q), import('./workspace.js' + q)]);
 const texts = {
   ru: {
     tracks: 'Колонки и музыкальные сервисы',
@@ -12,13 +12,18 @@ const texts = {
     music: 'Музыка',
     home: 'Дом',
     bridge: 'Мост',
+    diagnostics: 'Диагностика',
+    checks: 'Проверки, события и состояние подключений',
+    pending: 'Проверяем доступные функции…',
+    retry: 'Повторить проверку',
+    incompatible: 'Не удалось получить список функций',
     nav: 'Разделы',
     search: 'Поиск разделов',
     none: 'Нет доступных разделов',
     miss: 'Ничего не найдено',
     supported: 'Поддерживаются SBoom, Zvuk, SberHome и MQTT-SberGate',
     add: 'Настроить интеграции',
-    zvuk: 'Zvuk подключён. Для запуска по ID в текущей версии нужен SBoom.',
+    zvuk: 'Звук подключён',
     together: 'Звук подключён',
   },
   en: {
@@ -30,24 +35,29 @@ const texts = {
     music: 'Music',
     home: 'Home',
     bridge: 'Bridge',
+    diagnostics: 'Diagnostics',
+    checks: 'Checks, events and connection status',
+    pending: 'Checking available features…',
+    retry: 'Check again',
+    incompatible: 'Unable to retrieve features',
     nav: 'Sections',
     search: 'Find sections',
     none: 'No available sections',
     miss: 'No matches',
     supported: 'Supported integrations include SBoom, Zvuk, SberHome and MQTT-SberGate',
     add: 'Configure integrations',
-    zvuk: 'Zvuk connected. This version requires SBoom to play by ID.',
+    zvuk: 'Zvuk connected',
     together: 'Zvuk connected',
   },
 };
-const details = { music: 'tracks', home: 'import', bridge: 'export' };
+const details = { music: 'tracks', home: 'import', bridge: 'export', diagnostics: 'checks' };
 
 function viewFor(host, navigated) {
   const { hass, panel, route } = host;
   const admin = hass.user.is_admin === true;
   // On user changes the old list of panels can outlive the previous user.
   if (!admin && (hass.panels?.sberstack?.require_admin || panel?.require_admin)) return null;
-  const modules = modulesFor(hass, panel);
+  const modules = host.report?.modules ?? modulesFor(hass, panel);
   const ids = sections({ admin, modules });
   const t = texts[hass.language?.split('-')[0]] ?? texts.en;
   const path = route?.path ?? '';
@@ -59,7 +69,7 @@ function viewFor(host, navigated) {
     /* Optional preference */
   }
   const current = selectPage(ids, path, saved);
-  if (navigated && saved !== current && path.split(/[?#]/)[0].split('/').filter(Boolean).at(-1) === current) {
+  if (navigated && saved !== current && routeParts(path)[0] === current) {
     try {
       localStorage.setItem(key, current);
     } catch {
@@ -78,9 +88,11 @@ define(
       route: { attribute: false },
       narrow: { type: Boolean },
       query: { state: true },
+      report: { state: true },
     };
     static styles = [
       base,
+      controls,
       css`
         :host {
           container-name: stack-panel;
@@ -206,12 +218,42 @@ define(
       `,
     ];
 
+    connectedCallback() {
+      super.connectedCallback();
+      this.requestUpdate();
+    }
+    disconnectedCallback() {
+      this._generation = null;
+      super.disconnectedCallback();
+    }
+    inspect(force = false) {
+      const h = this.hass;
+      if (!h?.connection || !h.user?.id || !h.callWS) {
+        this._generation = null;
+        this.report = null;
+        return;
+      }
+      const flags = modulesFor(h, this.panel);
+      const key = JSON.stringify([h.user.id, h.user.is_admin, flags, h.connection.connected, h.connected]);
+      if (!force && this._generation?.key === key && this._generation.connection === h.connection) return;
+      const generation = (this._generation = { key, connection: h.connection });
+      this.report = { modules: {}, pending: true, problems: [] };
+      inspectModules(h, flags).then((report) => {
+        if (this.isConnected && this._generation === generation) this.report = report;
+      });
+    }
     willUpdate(changed) {
+      this.inspect();
       const userChanged = changed.has('hass') && changed.get('hass')?.user?.id !== this.hass?.user?.id;
       if (userChanged) this.query = '';
       const navigated = changed.has('route') && changed.get('route')?.path !== this.route?.path;
       this._view = this.hass?.user?.id
-        ? viewFor(this, navigated || (userChanged && !changed.get('hass')?.user))
+        ? viewFor(
+            this,
+            navigated ||
+              (changed.has('report') && changed.get('report')?.pending) ||
+              (userChanged && !changed.get('hass')?.user),
+          )
         : null;
     }
 
@@ -261,6 +303,14 @@ define(
     _section(view) {
       const { t, modules, current } = view;
       if (current === 'overview') return this._overview(view);
+      if (['home', 'bridge', 'diagnostics'].includes(current) && this.hass.connection)
+        return html`<sberstack-workspace
+          .hass=${this.hass}
+          .narrow=${this.narrow}
+          .page=${current}
+          .modules=${modules}
+          .route=${this.route}
+        ></sberstack-workspace>`;
       if (current === 'music' && modules.zvuk)
         return html`<sberstack-state .message=${modules.sboom_ha ? t.together : t.zvuk}></sberstack-state>`;
       return nothing;
@@ -270,6 +320,8 @@ define(
       const view = this._view;
       if (!view) return nothing;
       const { current, items, t } = view;
+      if (this.report?.pending)
+        return html`<sberstack-state kind="busy" .message=${t.pending}></sberstack-state>`;
       return html`<header>
           <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
           <span class="logo">${icon('stack')}</span><strong>SberStack</strong>
@@ -278,8 +330,9 @@ define(
           ${items.length > 1 ? html`<sberstack-nav .items=${items} .current=${current} .label=${t.nav}></sberstack-nav>` : nothing}
           <article>
             <h1>${t[current]}</h1>
-            ${this.hass.states ? html`<sberstack-blocks .hass=${this.hass} .modules=${view.modules} .page=${current}></sberstack-blocks>` : nothing}
+            ${this.report?.problems.length ? html`<sberstack-state kind="error" .message=${t.incompatible + ' · ' + this.report.problems.join(', ')}></sberstack-state><button @click=${() => this.inspect(true)}>${t.retry}</button>` : nothing}
             ${this._section(view)}
+            ${this.hass.states && current !== 'diagnostics' ? html`<sberstack-blocks .hass=${this.hass} .modules=${view.modules} .page=${current}></sberstack-blocks>` : nothing}
           </article>
         </main>`;
     }

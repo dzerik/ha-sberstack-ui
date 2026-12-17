@@ -90,7 +90,14 @@ async function sources(dir, relative) {
 
 async function collect(overrides) {
   const files = [];
+  const before = JSON.parse(await readFile(join(root, 'tools/pre-transition.json'), 'utf8'));
   for (const { id, repo, source } of projects) {
+    // All historical provider frontends were removed at the major version boundary.
+    // Keep comparisons usable in a standalone checkout and after the migration.
+    if (repo && !overrides[id]) {
+      files.push(...before.filter((f) => f.project === id));
+      continue;
+    }
     const dir = overrides[id] ? resolve(overrides[id]) : repo ? resolve(root, '..', repo) : root;
     const paths = await sources(dir, source);
     const cards =

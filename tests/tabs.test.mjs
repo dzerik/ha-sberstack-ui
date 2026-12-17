@@ -161,7 +161,7 @@ test('phone opens primary navigation as a vertical list without hiding the activ
   assert.equal(await button.getAttribute('aria-expanded'), 'false');
   await button.click();
   const links = p.getByRole('navigation').getByRole('link');
-  assert.equal(await links.count(), 4);
+  assert.equal(await links.count(), 5);
   const boxes = await links.evaluateAll((items) => items.map((i) => i.getBoundingClientRect()));
   assert.ok(boxes.every((b, i) => !i || b.top >= boxes[i - 1].bottom));
   await button.click();

@@ -11,6 +11,7 @@ const paths = {
   overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   music: 'M9 17V6l12-3v11M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0Zm12-3a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0Z',
   home: 'm3 10 9-7 9 7v10H15v-7H9v7H3Z',
+  diagnostics: 'M2 12h5l3-9 4 18 3-9h5',
   bridge: 'M3 7h17l-4-4M21 17H4l4 4',
   search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5',
   info: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-9v.3',
@@ -68,8 +69,9 @@ export const base = css`
     outline: 3px solid var(--ss-focus, var(--_accent));
     outline-offset: 2px;
   }
+  [hidden],
   :host([hidden]) {
-    display: none;
+    display: none !important;
   }
 `;
 

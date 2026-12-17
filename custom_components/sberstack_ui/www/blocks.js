@@ -86,7 +86,7 @@ define(
     willUpdate() {
       const context = JSON.stringify([this.hass?.user?.id, this.hass?.user?.is_admin, this.page]);
       if (this.context !== context || !this.options().includes(this.kind)) {
-        this.opened = this.page !== 'overview';
+        this.opened = this.page === 'music' || (!this.hass?.connection && this.page !== 'overview');
         const keep = this.context === context;
         this.context = context;
         this.choose(this.options()[0], keep);
