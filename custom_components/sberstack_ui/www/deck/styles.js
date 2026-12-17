@@ -206,11 +206,8 @@ export const styles = css`
     min-height: 360px;
     max-height: 410px;
   }
-  .art.empty {
-    background:
-      radial-gradient(ellipse at 30% 10%, var(--sb-glow-soft), transparent 80%),
-      linear-gradient(135deg, #36394a, #11151e);
-  }
+  .art.empty {background:#242625}
+  .stage:has(.art.empty) {box-shadow:none}
   .empty-icon {
     position: relative;
     pointer-events: none;

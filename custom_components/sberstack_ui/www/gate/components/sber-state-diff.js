@@ -209,7 +209,7 @@ class SberStateDiff extends LitElement {
               (k) => html`
                 <tr class="delta delta-changed">
                   <td class="copy-cell">
-                    <sberstack-copy-button
+                    <sberstack-copy-button compact
                       .hass=${this.hass}
                       .value=${copyableText({ key: k, ...d.changed[k] })}
                     ></sberstack-copy-button>
@@ -226,7 +226,7 @@ class SberStateDiff extends LitElement {
               (k) => html`
                 <tr class="delta delta-added">
                   <td class="copy-cell">
-                    <sberstack-copy-button
+                    <sberstack-copy-button compact
                       .hass=${this.hass}
                       .value=${copyableText({ key: k, after: d.added[k] })}
                     ></sberstack-copy-button>
@@ -243,7 +243,7 @@ class SberStateDiff extends LitElement {
               (k) => html`
                 <tr class="delta delta-removed">
                   <td class="copy-cell">
-                    <sberstack-copy-button
+                    <sberstack-copy-button compact
                       .hass=${this.hass}
                       .value=${copyableText({ key: k, before: d.removed[k] })}
                     ></sberstack-copy-button>

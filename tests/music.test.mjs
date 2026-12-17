@@ -345,3 +345,59 @@ test('fixed player transfers a native track without changing the pin or targetin
   });
   assert.equal(await button.count(), 0);
 });
+
+for (const queue of ['native', 'radio', 'ambiguous', 'changed', 'shuffle']) {
+  test('Сберколонка → Алиса, перенос порядка: ' + queue, async (t) => {
+    const p = await music(t);
+    await p.evaluate((queue) => {
+      ha.panels.sberstack = { config: { modules: { zvuk: true, sboom_ha: true } } };
+      Object.assign(ha.states[speaker].attributes, {
+        provider: 'zvuk',
+        media_source: 'MUSIC',
+        shuffle: queue === 'shuffle',
+      });
+      entity('media_player.kitchen', 'Алиса на кухне', 'yandex_station', { supported_features: 512 }, 'idle');
+      const old = ha.callWS;
+      let reads = 0;
+      ha.callWS = async (m) => {
+        if (m.type === 'sboom/radio' && m.action === 'status')
+          return queue === 'radio'
+            ? {
+                active: true,
+                current_id: '42',
+                current_index: 1,
+                tracks: ['42', '42', '43', '44'].map((id) => ({ id })),
+              }
+            : { active: false };
+        if (m.type === 'sboom/queue')
+          return {
+            queue: [
+              '41',
+              '42',
+              queue === 'changed' && reads++ ? '45' : '43',
+              queue === 'ambiguous' ? '42' : '44',
+            ].map((track_id) => ({ track_id })),
+          };
+        return old(m);
+      };
+      window.fixed = add('player', { entity: speaker });
+    }, queue);
+    await p.getByRole('button', { name: 'Передать', exact: true }).click();
+    const dialog = p.getByRole('dialog');
+    await dialog.getByRole('radio', { name: 'Алиса на кухне' }).check();
+    await dialog
+      .getByText(
+        queue === 'ambiguous' || queue === 'shuffle' ? /только текущий трек/i : /следующих треков.*2/i,
+      )
+      .waitFor();
+    await dialog.getByRole('button', { name: 'Подтвердить' }).click();
+    if (queue === 'changed') await p.getByText('Очередь изменилась.', { exact: false }).first().waitFor();
+    const moved = await p.evaluate(() => calls.filter((m) => m.action === 'transfer'));
+    if (queue === 'changed') assert.equal(moved.length, 0);
+    else
+      assert.deepEqual(
+        moved[0].track_ids,
+        ['ambiguous', 'shuffle'].includes(queue) ? undefined : ['42', '43', '44'],
+      );
+  });
+}

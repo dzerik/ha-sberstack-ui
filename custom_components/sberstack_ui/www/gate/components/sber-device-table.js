@@ -9,6 +9,8 @@ const _q = new URL(import.meta.url).search;
 await Promise.all([import(`./sber-entity-row.js${_q}`), import(`./sber-detail-dialog.js${_q}`)]);
 
 const { LitElement, html, css, base, controls, define } = await import(`../../ui.js${_q}`);
+const { deviceControls, deviceStyles } = await import(`../../section.js${_q}`);
+const { deviceTable, tableStyles } = await import(`../../device-table.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
 
 /** How many times the static category registry is re-fetched after an error. */
@@ -21,6 +23,8 @@ class SberDeviceTable extends LitElement {
       devices: { type: Array },
       devicesExtra: { type: Object },
       _filter: { type: String },
+      _categoryFilter: { state: true },
+      waiting: { type: Boolean }, failed: { type: Boolean },
       _sortCol: { type: String },
       _sortAsc: { type: Boolean },
       _selected: { type: Object },
@@ -33,12 +37,19 @@ class SberDeviceTable extends LitElement {
     this.devices = [];
     this.devicesExtra = {};
     this._filter = '';
+    this._categoryFilter = '';
     this._sortCol = 'entity_id';
     this._sortAsc = true;
     this._selected = new Set();
     this._categories = [];
     this._categoriesLoading = false;
     this._categoryAttempts = 0;
+  }
+
+  willUpdate(changed) {
+    if (changed.has("devices") && this._categoryFilter && !this.devices.some(d => d.sber_category === this._categoryFilter)) {
+      this._categoryFilter = "";
+    }
   }
 
   updated(changedProps) {
@@ -79,65 +90,9 @@ class SberDeviceTable extends LitElement {
   static get styles() {
     return [
       base,
-      controls,
+      controls, deviceStyles, tableStyles,
       css`
-        :host {
-          display: block;
-        }
-        .card {
-          background: var(--card-background-color, #fff);
-          border-radius: var(--ss-radius, 4px);
-          box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0, 0, 0, 0.1));
-          padding: 16px;
-          margin-bottom: 16px;
-        }
-        .counters {
-          display: flex;
-          gap: 16px;
-          flex-wrap: wrap;
-          font-size: 14px;
-        }
-        .counter-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-        }
-        .stat-label {
-          font-size: 13px;
-          color: var(--secondary-text-color);
-        }
-        .badge {
-          display: inline-block;
-          padding: 2px 8px;
-          border-radius: var(--ss-radius-sm, 3px);
-          font-size: 12px;
-          font-weight: 500;
-          color: #fff;
-        }
-        .badge-green {
-          background: var(--success-color, #4caf50);
-        }
-        .badge-red {
-          background: var(--error-color, #f44336);
-        }
-        .badge-grey {
-          background: #9e9e9e;
-        }
-        .unack-list {
-          margin-top: 8px;
-          font-size: 12px;
-          color: var(--secondary-text-color);
-        }
-        .filter-bar {
-          display: flex;
-          gap: 8px;
-          align-items: center;
-          margin-bottom: 12px;
-        }
-        sberstack-search {
-          flex: 1;
-          max-width: 400px;
-        }
+        .unack-list { margin-bottom: 8px; font-size: 13px; color: var(--_secondary); }
         .bulk-bar {
           display: flex;
           gap: 8px;
@@ -160,108 +115,15 @@ class SberDeviceTable extends LitElement {
         .btn-sm:hover {
           opacity: 0.85;
         }
-        .table-wrapper {
-          overflow-x: auto;
-        }
-        table {
-          width: 100%;
-          border-collapse: collapse;
-          font-size: 13px;
-        }
-        th {
-          text-align: left;
-          padding: 10px 8px;
-          font-weight: 500;
-          color: var(--secondary-text-color);
-          border-bottom: 2px solid var(--divider-color, #e0e0e0);
-          white-space: nowrap;
-          cursor: pointer;
-          user-select: none;
-        }
-        th:hover {
-          color: var(--primary-color);
-        }
-        th:focus-visible,
-        input[type='checkbox']:focus-visible {
-          outline: 2px solid var(--primary-color);
-          outline-offset: -2px;
-        }
-        th.not-sortable {
-          cursor: default;
-        }
-        th.not-sortable:hover {
-          color: var(--secondary-text-color);
-        }
-        .identity button {
-          display: flex;
-          align-items: center;
-          min-height: 24px;
-          background: none;
-          padding: 0;
-          border: 0;
-          color: var(--_text);
-          font: inherit;
-        }
-        .identity button:last-child {
-          color: var(--_secondary);
-          font-size: 12px;
-        }
-        .identity button:hover {
-          color: var(--_accent);
-        }
-        th .sort-arrow {
-          font-size: 11px;
-          margin-left: 4px;
-        }
-        .empty-state {
-          text-align: center;
-          padding: 48px 16px;
-          color: var(--secondary-text-color);
-          font-size: 15px;
-        }
-        input[type='checkbox'] {
-          cursor: pointer;
-          width: 16px;
-          height: 16px;
-        }
-
-        /* ── Mobile: cards instead of table ── */
-        @media (max-width: 768px) {
-          .card {
-            padding: 12px;
-          }
-          .counters {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px 14px;
-            font-size: 13px;
-          }
-          .counter-item {
-            justify-content: space-between;
-          }
-          .stat-label {
-            line-height: 1.2;
-            font-size: 12px;
-          }
-          .table-wrapper {
-            overflow-x: visible;
-          }
-          table,
-          thead,
-          tbody,
-          tr {
-            display: block;
-          }
-          thead {
-            display: none;
-          }
-        }
+        input[type='checkbox'] { cursor: pointer; width: 16px; height: 16px; }
       `,
     ];
   }
 
   get _filteredDevices() {
-    let list = [...this.devices];
+    let list = this._categoryFilter
+      ? this.devices.filter(d => d.sber_category === this._categoryFilter)
+      : [...this.devices];
 
     if (this._filter) {
       const q = this._filter.toLowerCase();
@@ -300,28 +162,6 @@ class SberDeviceTable extends LitElement {
       this._sortAsc = true;
     }
     this.requestUpdate();
-  }
-
-  /** ``aria-sort`` value for a sortable column header. */
-  _ariaSort(col) {
-    if (this._sortCol !== col) return 'none';
-    return this._sortAsc ? 'ascending' : 'descending';
-  }
-
-  /** Activate a sortable header from the keyboard (Enter/Space). */
-  _onSortKeydown(e, col) {
-    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
-    e.preventDefault();
-    this._onSort(col);
-  }
-
-  _sortArrow(col) {
-    if (this._sortCol !== col) return '';
-    return this._sortAsc ? '\u25B2' : '\u25BC';
-  }
-
-  _onFilterInput(e) {
-    this._filter = e.detail.value;
   }
 
   _onSelectAll(e) {
@@ -403,35 +243,21 @@ class SberDeviceTable extends LitElement {
     const filtered = this._filteredDevices;
     const allSelected = filtered.length > 0 && filtered.every((d) => this._selected.has(d.entity_id));
 
+    const label = key => t(this.hass, 'table.' + key);
+    const categories = [...new Set(this.devices.map(d => d.sber_category).filter(Boolean))].sort();
     return html`
-      <!-- Counters card -->
-      <div class="card">
-        <div class="counters">
-          <div class="counter-item">
-            <span class="stat-label">${t(this.hass, 'table.total_exposed')}</span>
-            <strong>${extra.total ?? 0}</strong>
-          </div>
-          <div class="counter-item">
-            <span class="stat-label" title="${t(this.hass, 'table.known_hint')}">
-              ${t(this.hass, 'table.known_to_sber')}
-            </span>
-            <span class="badge badge-green">${extra.cloud_known_count ?? 0}</span>
-          </div>
-          <div class="counter-item">
-            <span class="stat-label" title="${t(this.hass, 'table.session_hint')}">
-              ${t(this.hass, 'table.confirmed_session')}
-            </span>
-            <span class="badge badge-grey">${extra.acknowledged_count ?? 0}</span>
-          </div>
-          <div class="counter-item">
-            <span class="stat-label" title="${t(this.hass, 'table.never_hint')}">
-              ${t(this.hass, 'table.never_confirmed')}
-            </span>
-            <span class="badge ${(extra.never_confirmed_count ?? 0) > 0 ? 'badge-red' : 'badge-grey'}">
-              ${extra.never_confirmed_count ?? 0}
-            </span>
-          </div>
-        </div>
+      ${deviceControls({
+        metrics: [
+          [label("total_exposed"), extra.total ?? this.devices.length],
+          [label("known_to_sber"), extra.cloud_known_count ?? 0, "good", label("known_hint")],
+          [label("confirmed_session"), extra.acknowledged_count ?? 0, "", label("session_hint")],
+          [label("never_confirmed"), extra.never_confirmed_count ?? 0, extra.never_confirmed_count ? "error" : "", label("never_hint")],
+        ],
+        search: label("search"), query: this._filter, onQuery: value => { this._filter = value; },
+        category: this._categoryFilter, categories: categories.map(id => [id, id]),
+        all: label("categories"), onCategory: value => { this._categoryFilter = value; },
+        visible: filtered.length, total: this.devices.length, waiting: this.waiting, actions: html`<slot></slot>`,
+      })}
         ${
           (extra.never_confirmed?.length ?? 0) > 0
             ? html`<div class="unack-list">
@@ -439,18 +265,6 @@ class SberDeviceTable extends LitElement {
               </div>`
             : ''
         }
-      </div>
-
-      <!-- Table card -->
-      <div class="card">
-        <div class="filter-bar">
-          <sberstack-search
-            .label="${t(this.hass, 'table.search')}"
-            .value=${this._filter}
-            @sberstack-query=${this._onFilterInput}
-          ></sberstack-search>
-        </div>
-
         ${
           this._selected.size > 0
             ? html`
@@ -462,91 +276,24 @@ class SberDeviceTable extends LitElement {
             : ''
         }
         ${
+          this.waiting ? this.failed ? "" : html`<sberstack-state kind="busy" .message=${t(this.hass, "row.loading")}></sberstack-state>` :
           filtered.length === 0
             ? html`<sberstack-state kind="empty" .message=${t(this.hass, 'table.empty')}></sberstack-state>`
-            : html`
-                <div class="table-wrapper">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th class="not-sortable" style="width:40px">
-                          <input
-                            type="checkbox"
-                            aria-label="${t(this.hass, 'table.select_all')}"
-                            .checked=${allSelected}
-                            @change=${this._onSelectAll}
-                          />
-                        </th>
-                        <th
-                          class="identity"
-                          aria-sort=${['entity_id', 'name'].includes(this._sortCol) ? this._ariaSort(this._sortCol) : 'none'}
-                        >
-                          ${[
-                           ['name', 'table.col_name'],
-                           ['entity_id', 'table.col_entity'],
-                         ].map(
-                           ([key, title]) =>
-                             html`<button
-                               type="button"
-                               title=${t(this.hass, 'table.sort_by', { column: t(this.hass, title) })}
-                               @click=${() => this._onSort(key)}
-                             >
-                               ${t(this.hass, title)}<span aria-hidden="true" class="sort-arrow"
-                                 >${this._sortArrow(key)}</span
-                               >
-                             </button>`,
-                         )}
-                        </th>
-                        <th
-                          role="columnheader"
-                          tabindex="0"
-                          aria-sort=${this._ariaSort('sber_category')}
-                          title="${t(this.hass, 'table.sort_by', { column: t(this.hass, 'table.col_category') })}"
-                          @click=${() => this._onSort('sber_category')}
-                          @keydown=${(e) => this._onSortKeydown(e, 'sber_category')}
-                        >
-                          ${t(this.hass, 'table.col_category')}
-                          <span class="sort-arrow">${this._sortArrow('sber_category')}</span>
-                        </th>
-                        <th class="not-sortable">${t(this.hass, 'table.col_features')}</th>
-                        <th
-                          role="columnheader"
-                          tabindex="0"
-                          aria-sort=${this._ariaSort('room')}
-                          title="${t(this.hass, 'table.sort_by', { column: t(this.hass, 'table.col_room') })}"
-                          @click=${() => this._onSort('room')}
-                          @keydown=${(e) => this._onSortKeydown(e, 'room')}
-                        >
-                          ${t(this.hass, 'table.col_room')}
-                          <span class="sort-arrow">${this._sortArrow('room')}</span>
-                        </th>
-                        <th
-                          role="columnheader"
-                          tabindex="0"
-                          aria-sort=${this._ariaSort('state')}
-                          title="${t(this.hass, 'table.sort_by', { column: t(this.hass, 'table.col_state') })}"
-                          @click=${() => this._onSort('state')}
-                          @keydown=${(e) => this._onSortKeydown(e, 'state')}
-                        >
-                          ${t(this.hass, 'table.col_state')}
-                          <span class="sort-arrow">${this._sortArrow('state')}</span>
-                        </th>
-                        <th
-                          role="columnheader"
-                          tabindex="0"
-                          aria-sort=${this._ariaSort('is_online')}
-                          title="${t(this.hass, 'table.sort_by', { column: t(this.hass, 'table.col_online') })}"
-                          @click=${() => this._onSort('is_online')}
-                          @keydown=${(e) => this._onSortKeydown(e, 'is_online')}
-                        >
-                          ${t(this.hass, 'table.col_online')}
-                          <span class="sort-arrow">${this._sortArrow('is_online')}</span>
-                        </th>
-                        <th class="not-sortable">${t(this.hass, 'table.col_actions')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      ${filtered.map(
+            : deviceTable({
+                lead: html`<input type="checkbox" aria-label=${label("select_all")}
+                  .checked=${allSelected} @change=${this._onSelectAll} />`,
+                columns: [
+                  ["identity", [["name", label("col_name")], ["entity_id", label("col_entity")]]],
+                  ["category", label("col_category"), "sber_category"],
+                  ["room", label("col_room"), "room"],
+                  ["details", label("col_features")],
+                  ["state", label("col_state"), "state"],
+                  ["online", label("col_online"), "is_online"],
+                  ["commands", label("col_actions")],
+                ],
+                sort: this._sortCol, ascending: this._sortAsc, onSort: key => this._onSort(key),
+                sortLabel: column => t(this.hass, 'table.sort_by', {column}),
+                rows: filtered.map(
                         (d) => html`
                           <sberstack-gate-entity-row
                             .hass=${this.hass}
@@ -561,13 +308,8 @@ class SberDeviceTable extends LitElement {
                             @show-detail=${this._onShowDetail}
                           ></sberstack-gate-entity-row>
                         `,
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              `
-        }
-      </div>
+                ),
+              })}
       <sberstack-gate-detail-dialog .hass=${this.hass}></sberstack-gate-detail-dialog>
     `;
   }

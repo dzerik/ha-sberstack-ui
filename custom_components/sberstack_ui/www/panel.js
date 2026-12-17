@@ -103,7 +103,9 @@ define(
           container-name: stack-panel;
           height: 100%;
           overflow: auto;
-          background: var(--primary-background-color, #f3f7f6);
+          scrollbar-gutter: stable;
+          --ss-neutral: color-mix(in srgb, var(--_text) 4%, var(--_surface));
+          background: var(--ss-neutral);
           container-type: inline-size;
           font-size: 15px;
         }
@@ -216,6 +218,8 @@ define(
           padding: clamp(8px, 1.3cqw, 20px);
         }
         .work {
+          --primary-background-color: var(--ss-neutral);
+          --secondary-background-color: var(--ss-neutral);
           width: 100%;
           min-height: 100%;
         }
@@ -249,10 +253,10 @@ define(
         }
         .listening {
           min-height: 100%;
-          background: radial-gradient(ellipse at 12% 0%, #24243c66, transparent 58%), #0e1016;
-          --ss-text: #f9f9ff;
-          --ss-secondary: #b5b8ca;
-          --ss-surface: #1b1e28;
+          background: #111212;
+          --ss-text: #fafafa;
+          --ss-secondary: #bcbfbe;
+          --ss-surface: #202121;
           --ss-line: #ffffff19;
           --ss-accent: #a8e7cb;
           --ss-focus: #b4ffdb;
@@ -261,9 +265,9 @@ define(
           --primary-color: var(--ss-accent);
           --card-background-color: var(--ss-surface);
           --divider-color: var(--ss-line);
-          --text-primary-color: #121621;
-          --primary-background-color: #0e1016;
-          --secondary-background-color: #292b36;
+          --text-primary-color: #131515;
+          --primary-background-color: #111212;
+          --secondary-background-color: #2b2d2c;
           color: var(--ss-text);
           color-scheme: dark;
         }
@@ -272,13 +276,13 @@ define(
           min-height: 66px;
           display: flex;
           gap: 12px;
-          padding-inline: clamp(14px, 2.4cqw, 44px);
+          padding-inline: clamp(14px, 2.4cqw, 36px);
           border-color: #ffffff12;
         }
         .listening main {
           display: block;
           max-width: none;
-          padding: 0 clamp(14px, 2.4cqw, 44px) 36px;
+          padding: 0 clamp(14px, 2.4cqw, 36px) 36px;
         }
         .listening article {
           padding: 0;
@@ -306,11 +310,14 @@ define(
             padding-block: 9px;
           }
           header sberstack-nav {
+            flex: 0 1 314px;
+            max-width: calc(100% - 210px);
             margin-right: 0;
             margin-left: auto;
           }
         }
         @container (max-width:540px) {
+          header sberstack-nav {max-width: calc(100% - 92px);flex-basis: 210px;}
           header strong {
             display: none;
           }

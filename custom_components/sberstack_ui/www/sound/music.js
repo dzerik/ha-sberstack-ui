@@ -21,6 +21,45 @@ export function musicItem(item, kind = item.pt || item.kind || 'track') {
   };
 }
 
+// Preserve the exact occurrence, even if a playlist repeats the same track.
+export function sequenceFrom(rows, selected, order) {
+  const tracks = (rows || []).filter((t) => /^[1-9]\d{0,19}$/.test(t?.id ?? t?.track_id));
+  const index = tracks.indexOf(selected);
+  if (index < 0) return null;
+  if (
+    order?.length > tracks.length &&
+    order.length <= 2000 &&
+    order.every((id) => /^[1-9]\d{0,19}$/.test(id))
+  ) {
+    const ids = order.map(String);
+    // Disabled/removed entries can leave gaps in the catalogue page.
+    const expected = String(selected.id ?? selected.track_id);
+    const pos = ids[index] === expected ? index : ids.indexOf(expected);
+    if (pos >= 0 && (pos === index || ids.lastIndexOf(expected) === pos))
+      return { track_ids: ids, index: pos };
+  }
+  if (tracks.length < 2) return null;
+  const start = tracks.length <= 2000 ? 0 : Math.min(index, tracks.length - 2000);
+  return {
+    track_ids: tracks.slice(start, start + 2000).map((t) => String(t.id ?? t.track_id)),
+    index: index - start,
+  };
+}
+
+export function isCurrent(current, row, rows) {
+  if (!current || String(row.id ?? row.track_id) !== current.id) return false;
+  const entry = rows?.[current.index];
+  return !entry || String(entry.id ?? entry.track_id) !== current.id || entry === row;
+}
+
+export function playZvukTrack(hass, player, id, transcode, sequence) {
+  const extra = transcode ? { transcode: true } : {};
+  if (sequence && sequence.track_ids[sequence.index] === id) {
+    return hass.callWS({ type: 'zvuk/queue', action: 'start', player, ...sequence, ...extra });
+  }
+  return hass.callService('zvuk', 'play_track', { player, track_id: id, ...extra });
+}
+
 export function playData(item, deviceId) {
   const content = musicItem(item);
   if (!content || typeof deviceId !== 'string' || !deviceId.trim()) return null;
@@ -64,4 +103,31 @@ export function musicYaml(item, deviceId, time = null, days = []) {
     '  - ' + action.replaceAll('\n', '\n    '),
     'mode: single',
   ].join('\n');
+}
+
+// For a device snapshot there is no index. Only an unambiguous match proves
+// where the current song is. An SBoom radio session has its own cursor.
+export async function speakerOrder(hass, player, stream, resolve) {
+  const { shuffle, repeat } = hass.states[player].attributes;
+  if (shuffle || (repeat && repeat !== 'off')) return [];
+  try {
+    const address = await resolve(hass, player);
+    const radio = await hass.callWS({ type: 'sboom/radio', action: 'status', ...address });
+    let ids, index;
+    if (radio?.active) {
+      if (String(radio.current_id) !== stream) return [];
+      ids = radio.tracks.map((t) => String(t.id ?? t.track_id));
+      index = radio.current_index;
+    } else {
+      const data = await hass.callWS({ type: 'sboom/queue', ...address });
+      ids = data.queue.map((t) => String(t.track_id ?? t.id));
+      index = ids.indexOf(stream);
+      if (ids.lastIndexOf(stream) !== index) return [];
+    }
+    if (!Number.isInteger(index) || index < 0 || ids[index] !== stream) return [];
+    const remaining = ids.slice(index, index + 2000);
+    return remaining.length > 1 && remaining.every((id) => /^[1-9]\d{0,19}$/.test(id)) ? remaining : [];
+  } catch {
+    return [];
+  }
 }

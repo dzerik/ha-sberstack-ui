@@ -117,6 +117,18 @@ test('output and dashboard picker use a shared accessible height', async (t) => 
     const c = getComputedStyle(el);
     return [c.height, c.borderRadius, c.borderColor, c.padding, c.fontSize];
   };
+  const output = p.locator('.picker .output-caption');
+  assert.equal(await output.locator('strong').innerText(), 'Колонка');
+  assert.equal(await output.locator('small').innerText(), 'media_player.home');
+  assert.ok(
+    await output.evaluate((el) => {
+      const [name, id] = el.children;
+      return (
+        name.getBoundingClientRect().bottom <= id.getBoundingClientRect().top &&
+        parseFloat(getComputedStyle(id).fontSize) <= parseFloat(getComputedStyle(name).fontSize) * 0.75
+      );
+    }),
+  );
   const a = await p.getByLabel('Сущность').evaluate(geometry);
   const b = await p.getByLabel('Дашборд', { exact: true }).evaluate(geometry);
   assert.equal(a[0], b[0]);

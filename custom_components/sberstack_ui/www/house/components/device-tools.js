@@ -1,8 +1,9 @@
 /** Batch actions are scoped to the current picker view, including its home and filters. */
-const { LitElement, html, css, define } = await import("../../ui.js" + new URL(import.meta.url).search);
+const { LitElement, html, css, define, icon } = await import("../../ui.js" + new URL(import.meta.url).search);
 const { panelBase } = await import("../panel-ui.js" + new URL(import.meta.url).search);
 
 const query = new URL(import.meta.url).search;
+const { actionStyles } = await import("../../section.js" + query);
 const { deviceLabels } = await import(`../i18n/device-tools.js${query}`);
 const { localize, speakerLabel } = await import(`../i18n/index.js${query}`);
 
@@ -73,7 +74,7 @@ function setSpeaker(hass, spec, value) {
 
 class SberHomeDeviceTools extends LitElement {
   static properties = {
-    hass: { attribute: false }, devices: { attribute: false },
+    hass: { attribute: false }, devices: { attribute: false }, source: { attribute: false },
     _mode: { state: true }, _home: { state: true }, _busy: { state: true }, _data: { state: true },
     _feature: { state: true }, _value: { state: true }, _choices: { state: true },
     _selected: { state: true }, _results: { state: true },
@@ -328,15 +329,15 @@ class SberHomeDeviceTools extends LitElement {
 
   render() {
     const t = deviceLabels(this.hass);
-    const modes = [];
-    if (this.devices.some(d => d.enabled && d.room_id)) modes.push("rooms");
-    if (this.devices.some(isSpeaker)) modes.push("speakers");
+    const predicates = {rooms: d => d.enabled && d.room_id, speakers: isSpeaker};
+    const modes = Object.keys(predicates).filter(mode => (this.source ?? this.devices).some(predicates[mode]));
     if (!modes.length) return html``;
     return html`
-      <div class="actions">
+      <div class="list-commands">
         ${modes.map(mode => html`<button class="sh-action" aria-expanded=${String(this._mode === mode)}
-          ?disabled=${this._busy} @click=${() => this._open(this._mode === mode ? "" : mode)}>
-          ${t[mode]}
+          ?disabled=${this._busy || !this.devices.some(predicates[mode])}
+          @click=${() => this._open(this._mode === mode ? "" : mode)}>
+          ${icon(mode === "rooms" ? "areas" : "speaker")} ${t[mode]}
         </button>`)}
       </div>
       ${this._mode ? html`<section aria-label=${t[this._mode]} aria-busy=${String(this._busy)}>
@@ -347,12 +348,12 @@ class SberHomeDeviceTools extends LitElement {
       </section>` : ""}`;
   }
 
-  static styles = [panelBase, css`
-    :host { display: block; container-type: inline-size; }
+  static styles = [panelBase, actionStyles, css`
+    :host { display: contents; }
+    section { grid-column:1/-1; }
     .actions, .controls, .line, label { display: flex; align-items: center; gap: 8px; }
     .actions, .controls { flex-wrap: wrap; }
     .homes { max-width: 100%; margin-bottom: 8px; }
-    .actions { margin-block-end: 14px; }
     [aria-expanded="true"] { background: var(--sh-tint); color: var(--sh-accent); border-color: currentColor; }
     section {
       border: 1px solid var(--sh-line); border-radius: var(--ss-radius, 4px);

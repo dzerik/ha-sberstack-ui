@@ -307,7 +307,7 @@ class DeckNowPlaying extends LitElement {
         outline: none;
       }
       .track:focus-visible .rail {
-        box-shadow: 0 0 0 2px var(--sb-accent, #7c5cff);
+        box-shadow: 0 0 0 2px var(--sb-accent, #88d9b8);
       }
       .times {
         display: flex;

@@ -1,3 +1,4 @@
+await import('./item.js' + new URL(import.meta.url).search);
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, base, define } = await import('../ui.js' + version);
 
@@ -6,7 +7,6 @@ class StackTile extends LitElement {
     return {
       item: { type: Object },
       shape: { type: String, reflect: true },
-      _failedCover: { state: true },
     };
   }
 
@@ -74,85 +74,23 @@ class StackTile extends LitElement {
           transform 0.16s ease;
       }
       .tile:hover {
-        background: color-mix(in srgb, var(--art-color, var(--sb-elev-2, var(--_tint))) 15%, var(--sb-elev, var(--_surface)));
+        background: color-mix(
+          in srgb,
+          var(--art-color, var(--sb-elev-2, var(--_tint))) 15%,
+          var(--sb-elev, var(--_surface))
+        );
         transform: translateY(-2px);
       }
       .tile:active {
         transform: translateY(-1px);
       }
 
-      /* ── Обложка ─────────────────────────────────────────────── */
-      .cover {
-        width: 100%;
-        height: auto;
-        aspect-ratio: 1;
-        margin: 0 auto;
-        display: block;
-        object-fit: cover;
-        background: color-mix(in srgb, var(--art-color, var(--sb-elev-2, var(--_tint))) 30%, var(--sb-elev-2, var(--_tint)));
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
-        transition:
-          box-shadow 0.16s ease,
-          filter 0.16s ease;
-      }
-      .tile:hover .cover {
-        filter: brightness(1.06);
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
-      }
-      .cover.round {
-        border-radius: var(--ss-radius-sm, 3px);
-      }
-      .cover.square {
-        border-radius: var(--ss-radius-sm, 3px);
-      }
-      .cover.ph {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font: 600 38px/1 var(--sb-disp, system-ui);
-        color: var(--sb-ink-faint, var(--_secondary));
-      }
-      .cover.ph svg {
-        width: 40px;
-        height: 40px;
-      }
-
-      /* ── Подписи ─────────────────────────────────────────────── */
-      .meta {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-      :host([shape='round']) .meta {
-        text-align: center;
-      }
-      .title {
-        font-size: 13px;
-        font-weight: 500;
-        line-height: 1.3;
-        color: var(--sb-ink, var(--_text));
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .subtitle {
-        font-size: 12px;
-        line-height: 1.3;
-        color: var(--sb-ink-faint, var(--_secondary));
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      /* ── Доступность / motion ────────────────────────────────── */
       .tile:focus-visible {
         outline: 2px solid var(--sb-accent, var(--_accent));
         outline-offset: -2px;
       }
       @media (prefers-reduced-motion: reduce) {
-        .tile,
-        .cover {
+        .tile {
           transition: none;
         }
         .tile:hover,
@@ -170,31 +108,6 @@ class StackTile extends LitElement {
     `;
   }
 
-  _renderCover(shape) {
-    const cls = `cover ${shape}`;
-    const cover = this.item?.cover_url;
-    if (cover?.startsWith('https://') && this._failedCover !== cover) {
-      return html`<img class=${cls} src=${cover} alt="" loading="lazy" referrerpolicy="no-referrer" draggable="false"
-        @error=${() => (this._failedCover = cover)} />`;
-    }
-    const initial = [...(this.item?.title || '').trim()][0];
-    if (shape === 'round' && initial)
-      return html`<div class="${cls} ph" aria-hidden="true">${initial.toUpperCase()}</div>`;
-    return html`<div class="${cls} ph" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none">
-        <path
-          d="M9 18V6l10-2v12"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-        <circle cx="6.5" cy="18" r="2.5" stroke="currentColor" stroke-width="1.6" />
-        <circle cx="16.5" cy="16" r="2.5" stroke="currentColor" stroke-width="1.6" />
-      </svg>
-    </div>`;
-  }
-
   render() {
     const item = this.item || {};
     const shape = this.shape === 'round' ? 'round' : 'square';
@@ -210,11 +123,7 @@ class StackTile extends LitElement {
         @click=${this._open}
         @keydown=${this._onKeydown}
       >
-        ${this._renderCover(shape)}
-        <div class="meta">
-          <div class="title">${title}</div>
-          ${item.subtitle ? html`<div class="subtitle">${item.subtitle}</div>` : ''}
-        </div>
+        <sberstack-music-item layout="tile" .item=${item} .shape=${shape}></sberstack-music-item>
       </div>
     `;
   }

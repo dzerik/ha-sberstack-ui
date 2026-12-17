@@ -1,8 +1,10 @@
+await import('./item.js' + new URL(import.meta.url).search);
 /** Личный Zvuk. Панель и карточка используют одну сессию текущего пользователя HA. */
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, nothing, base, controls, define, brand } = await import('../ui.js' + version);
 const { choiceStyles } = await import('./styles.js' + version);
 
+const { sequenceFrom, isCurrent } = await import('./music.js' + version);
 const sections = [
   ['recommendations', 'Для вас'],
   ['playlists', 'Мои плейлисты'],
@@ -74,6 +76,7 @@ class StackAccount extends LitElement {
       addTrackId: { attribute: false },
       native: { attribute: false },
       playable: { attribute: false },
+      playing: { attribute: false },
       canOpenActions: { type: Boolean, attribute: false },
       refreshToken: { attribute: false },
       _profileState: { state: true },
@@ -144,16 +147,43 @@ class StackAccount extends LitElement {
       this._profileState = switched && !relinked ? { waiting: true } : null;
     } else if (changed.has('addTrackId')) this._reset(this.addTrackId ? '' : this._notice);
     if (changed.has('resume') && this.resume && this._connected && !this.addTrackId && !this._draft) {
-      const src = this.resume;
-      if (sections.some(([id]) => id === src.kind)) {
-        this._loadLists(src.kind)?.then(() => {
-          if (src === this.resume && this._section === src.kind && this._lists && src.id) this._open(src.id);
-        });
-      } else if (['favorites', ...moreSections.map(([k]) => k)].includes(src.kind)) this._loadPanel(src.kind);
+      this._restore(this.resume);
     }
     if (changed.has('refreshToken') && this.addTrackId) this._profileState = null;
     if (switched && this.addTrackId) this._emit('add-done');
     else if (this.addTrackId && this._connected && !this._section) this._loadLists('playlists');
+  }
+
+  async _restore(src) {
+    const same = () => this.isConnected && this.resume === src && this._section === src.kind && !this._draft;
+    if (sections.some(([id]) => id === src.kind)) {
+      await this._loadLists(src.kind);
+      if (!same() || !this._lists || !src.id) return;
+      await this._open(src.id);
+    } else if (['favorites', ...moreSections.map(([k]) => k)].includes(src.kind)) {
+      await this._loadPanel(src.kind);
+    }
+    if (!['favorites', 'playlists', 'recommendations'].includes(src.kind)) return;
+    while (same() && !this._error) {
+      const page = this._playlist || this._panel;
+      if (!page?.tracks) return;
+      const target = page.playback_ids?.includes(this.playing?.id) ? this.playing.id : src.track;
+      const offset = page.next_offset;
+      if (!target || offset == null || offset >= 2000 || page.tracks.some((t) => String(t.id) === target))
+        break;
+      if (this._playlist) await this._open(src.id, offset);
+      else await this._loadPanel(src.kind, offset);
+      const next = (this._playlist || this._panel)?.next_offset;
+      if (next == null || next <= offset) break;
+    }
+    if (!same()) return;
+    await this.updateComplete;
+    if (!same()) return;
+    const rows = [...this.renderRoot.querySelectorAll('[data-track]')];
+    const row =
+      rows.find((el) => el.active || el.getAttribute('aria-current') === 'true') ||
+      rows.find((el) => el.dataset.track === src.track);
+    row?.scrollIntoView({ block: 'nearest' });
   }
 
   updated(changed) {
@@ -395,7 +425,7 @@ class StackAccount extends LitElement {
 
   _finishAdd() {
     this._notice = 'Трек добавлен в плейлист';
-    this._emit('add-done');
+    this._emit('add-done', { added: true });
   }
 
   _submitTitle(event) {
@@ -687,7 +717,13 @@ class StackAccount extends LitElement {
               ${rows.map(
                 (row) =>
                   html`<li>
-                    <span class="grow">${row.title}</span><b>${row.count}</b>
+                    <sberstack-music-item
+                      class="grow"
+                      layout="compact"
+                      .kind=${key.slice(0, -1)}
+                      .item=${row}
+                    ></sberstack-music-item
+                    ><b>${row.count}</b>
                     <meter min="0" max=${max} value=${row.count} aria-hidden="true"></meter>
                   </li>`,
               )}
@@ -698,12 +734,14 @@ class StackAccount extends LitElement {
       ${data.total === 0 ? html`<p>В истории пока нет прослушиваний.</p>` : nothing}`;
   }
 
-  _caption(item) {
-    return html`<span class="caption grow"
-      >${item.title} ${item.subtitle ? html`<small>${item.subtitle}</small>` : nothing}</span
-    >`;
+  _caption(item, kind) {
+    return html`<sberstack-music-item
+      class="grow"
+      .kind=${kind}
+      .item=${item}
+      ?wrap=${!!this.addTrackId}
+    ></sberstack-music-item>`;
   }
-
   _favorites(data) {
     const labels = { track: 'Треки', artist: 'Артисты', release: 'Альбомы' };
     return html`${Object.entries(labels).map(([kind, title]) => {
@@ -714,12 +752,14 @@ class StackAccount extends LitElement {
             html`<div class="item">
               <button
                 class="open grow"
+                data-track=${kind === 'track' ? item.id : nothing}
+                aria-current=${kind === 'track' && isCurrent(this.playing, item, rows) ? 'true' : nothing}
                 ?disabled=${!!this._busy || (kind === 'track' && !this.playable)}
-                @click=${() => this._emit(kind === 'track' ? 'play' : 'browse', { ...item, type: kind })}
+                @click=${() => this._emit(kind === 'track' ? 'play' : 'browse', { ...item, type: kind, sequence: kind === 'track' ? sequenceFrom(rows, item, data.playback_ids) : null })}
               >
-                ${this._caption(item)}
+                ${this._caption(item, kind)}
               </button>
-              ${this._icon('Действия · ' + item.title, 'M4 12h2m5 0h2m5 0h2', () => this._emit('actions', { ...item, kind }))}
+              ${this._icon('Действия · ' + item.title, 'M4 12h2m5 0h2m5 0h2', (event) => this._emit('actions', { ...item, kind, trigger: event.currentTarget, sequence: kind === 'track' ? sequenceFrom(rows, item, data.playback_ids) : null }))}
               ${this._icon('Убрать из избранного · ' + item.title, 'M5 12h14', () => this._remove(kind, item))}
             </div>`,
         )}`;
@@ -742,7 +782,7 @@ class StackAccount extends LitElement {
         ? html`<strong>${title}</strong> ${rows.map(
               (item) =>
                 html`<div class="item">
-                  ${this._caption(item)}
+                  ${this._caption(item, kind)}
                   <button
                     class="action"
                     aria-label=${'Вернуть из скрытых — ' + item.title}
@@ -782,7 +822,7 @@ class StackAccount extends LitElement {
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d=${episodes ? 'M7 5l11 7-11 7Z' : 'M9 5l7 7-7 7'}></path>
             </svg>
-            ${this._caption(item)}
+            ${this._caption(item, episodes ? 'episode' : 'podcast')}
             ${
               episodes && item.duration > 0
                 ? html`<small>
@@ -842,6 +882,29 @@ class StackAccount extends LitElement {
   _renderLists() {
     if (!this._lists)
       return this._busy ? nothing : this._button('Повторить', () => this._loadLists(this._section));
+    if (this.addTrackId)
+      return html`<div class="add-list">
+        ${
+          this._dialog === 'create'
+            ? this._titleForm()
+            : html` ${this._button('Создать плейлист', () => this._show('create'))}
+              ${
+              this._lists.length
+                ? this._lists.map(
+                    (item) =>
+                      html`<button
+                        class="open"
+                        ?disabled=${!!this._busy}
+                        aria-label=${'Добавить в ' + item.title}
+                        @click=${() => this._add(item)}
+                      >
+                        ${this._caption(item, 'playlist')}
+                      </button>`,
+                  )
+                : html`<p>У вас пока нет своих плейлистов.</p>`
+            }`
+        }
+      </div>`;
     const own = this._section === 'playlists';
     return html`
       ${
@@ -925,13 +988,21 @@ class StackAccount extends LitElement {
           },
           !!this._draft,
         )}
-        <strong class="grow">${list.title}</strong>
+        ${this._caption(list, 'playlist')}
       </div>
       ${this._playlistTools()}
       <div
         @open=${(event) => {
           event.stopPropagation();
-          if (this.playable) this._emit('play', event.detail.track);
+          if (this.playable)
+            this._emit('play', {
+              ...event.detail.track,
+              sequence: sequenceFrom(
+                rows.map((row) => row.track),
+                event.detail.track,
+                this._draft ? null : list.playback_ids,
+              ),
+            });
         }}
       >
         ${rows.map(
@@ -941,6 +1012,8 @@ class StackAccount extends LitElement {
                 class="grow"
                 .disabled=${!this.playable}
                 .track=${track}
+                data-track=${track.id}
+                .active=${isCurrent(this.playing, track, list.tracks)}
                 .index=${this._draft ? index + 1 : track.position}
               >
               </sberstack-sound-track-row>
@@ -967,7 +1040,16 @@ class StackAccount extends LitElement {
                     ? this._icon(
                         'Действия с треком — ' + (track.title || track.position),
                         'M4 12h.5M12 12h.5M20 12h.5',
-                        () => this._emit('actions', track),
+                        (event) =>
+                          this._emit('actions', {
+                            ...track,
+                            trigger: event.currentTarget,
+                            sequence: sequenceFrom(
+                              rows.map((row) => row.track),
+                              track,
+                              this._draft ? null : list.playback_ids,
+                            ),
+                          }),
                       )
                     : nothing
               }
@@ -1180,16 +1262,46 @@ class StackAccount extends LitElement {
         .open:enabled:hover {
           background: var(--_tint);
         }
+        .open[aria-current='true'] {
+          color: var(--_accent);
+          background: var(--_tint);
+          box-shadow: inset 3px 0 var(--_accent);
+          padding-left: 7px;
+        }
         .open svg {
           width: 16px;
         }
-        .caption {
-          overflow-wrap: anywhere;
+        .add-list {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          gap: 4px;
+          max-height: min(350px, 50dvh);
+          overflow: auto;
         }
-        .caption small {
-          display: block;
-          font-weight: 400;
-          margin-top: 2px;
+        .add-list .open {
+          padding: 4px;
+        }
+        .add-list form.line {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 6px;
+          padding: 5px;
+        }
+        .add-list form input {
+          grid-column: 1/-1;
+          width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+        }
+        @container (width < 310px) {
+          .add-list form.line {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
+        .add-list button.action {
+          white-space: normal;
+          line-height: 1.2;
+          min-height: 44px;
         }
         .action.primary {
           color: var(--_text);

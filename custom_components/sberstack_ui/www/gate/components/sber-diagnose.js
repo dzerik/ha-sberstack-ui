@@ -16,7 +16,6 @@ const _q = new URL(import.meta.url).search;
 
 const { LitElement, html, css, base, controls, define } = await import(`../../ui.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
-const { copyText } = await import(`../utils.js${_q}`);
 
 class SberDiagnose extends LitElement {
   static get properties() {
@@ -63,18 +62,6 @@ class SberDiagnose extends LitElement {
     }
   }
 
-  async _copyReport() {
-    if (!this._report) return;
-    try {
-      const ok = await copyText(JSON.stringify(this._report, null, 2));
-      /* Always reassign: leaving the previous failure on screen makes a
-       * later successful copy look broken. */
-      this._error = ok ? '' : t(this.hass, 'diagnose.copy_failed');
-    } catch (e) {
-      this._error = `Не удалось скопировать. ${e.message || e}`;
-    }
-  }
-
   render() {
     return html`
       <div class="section">
@@ -114,9 +101,8 @@ class SberDiagnose extends LitElement {
     const verdict = r.verdict;
     return html`
       <div class="report-actions">
-        <button class="btn-secondary" @click=${this._copyReport}>
-          ${t(this.hass, 'diagnose.copy_report')}
-        </button>
+        <sberstack-copy-button .hass=${this.hass} .value=${r}
+          .label=${t(this.hass, 'diagnose.copy_report')}></sberstack-copy-button>
       </div>
       <div class="verdict verdict-${verdict}">
         <span class="verdict-badge verdict-badge-${verdict}"

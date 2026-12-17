@@ -1,9 +1,10 @@
+await import('./menu.js' + new URL(import.meta.url).search);
 /** Каталог открыт и без выбранного плеера. Адрес нужен только для действий. */
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, base, icon, define, nothing } = await import('../ui.js' + version);
 const { playbackFor } = await import('../card-config.js' + version);
 const { recordSource } = await import('../outputs.js' + version);
-const { musicItem } = await import('./music.js' + version);
+const { musicItem, sequenceFrom, playZvukTrack, isCurrent } = await import('./music.js' + version);
 await Promise.all(
   ['./track-row', './tile', './actions', './zvuk-actions', './account'].map(
     (path) => import(path + '.js' + version),
@@ -35,6 +36,7 @@ class Explorer extends LitElement {
     entity: { attribute: false },
     address: { attribute: false },
     snapshot: { attribute: false },
+    playing: { attribute: false },
     tools: { attribute: false },
     targets: { attribute: false },
     saveTools: { attribute: false },
@@ -42,7 +44,6 @@ class Explorer extends LitElement {
     _query: { state: true },
     _action: { state: true },
     _menu: { state: true },
-    _failedCover: { state: true },
   };
 
   get _view() {
@@ -109,7 +110,7 @@ class Explorer extends LitElement {
   _reset() {
     clearTimeout(this._debounce);
     this._stack = [];
-    this._displayed = this._failedCover = null;
+    this._displayed = null;
     this._key = this._output = this._action = this._menu = null;
     this._query = '';
   }
@@ -150,8 +151,6 @@ class Explorer extends LitElement {
         );
       this._displayed = view;
     }
-    const menu = this.renderRoot.querySelector('dialog');
-    if (menu && !menu.open) menu.showModal();
   }
 
   _navigate(next, replace = false) {
@@ -348,14 +347,41 @@ class Explorer extends LitElement {
       this._navigate({ kind, query }, this._view.kind === 'search');
       await this._load(this._view);
     } else this._open({ type: kind, id, title });
-    const view = this._view;
+    const view = this._view,
+      entity = this.entity;
+    const valid = () => this.isConnected && this._view === view && this.entity === entity;
     await view.pending;
-    if (view !== this._view) return;
+    if (!valid()) return;
+    if (view.kind === 'playlist') {
+      await this._readPlaylist(view, valid, (rows) => {
+        const current = this.playing;
+        if (Number.isInteger(current?.index) && current.index < 2000 && current.index >= rows.length)
+          return false;
+        return rows.some((t) => String(t.id ?? t.track_id) === (current?.id || track));
+      });
+      if (!valid()) return;
+    }
     await this.updateComplete;
-    const row = [...this.renderRoot.querySelectorAll('sberstack-sound-track-row')].find(
-      (el) => String(el.track?.id ?? el.track?.track_id) === track,
-    );
+    const rows = [...this.renderRoot.querySelectorAll('sberstack-sound-track-row')];
+    const row =
+      rows.find((el) => el.active) || rows.find((el) => String(el.track?.id ?? el.track?.track_id) === track);
     row?.scrollIntoView({ block: 'nearest' });
+  }
+
+  async _readPlaylist(view, valid, done = () => false) {
+    while (
+      valid() &&
+      view.data?.next_offset != null &&
+      view.data.tracks.length < 2000 &&
+      !done(view.data.tracks)
+    ) {
+      const offset = view.data.next_offset;
+      if (!Number.isInteger(offset) || offset < 0 || offset >= 2000) return false;
+      await this._load(view, false, true);
+      if (!valid() || view.error || (view.data.next_offset != null && view.data.next_offset <= offset))
+        return false;
+    }
+    return true;
   }
 
   async _play(item, kind = 'track') {
@@ -365,6 +391,20 @@ class Explorer extends LitElement {
     const query = LINK.test(view.query?.trim()) ? track : view.query?.trim();
     const title =
       view.kind === 'search' ? 'Поиск · ' + query : view.data?.title || view.item?.title || 'Подборки Zvuk';
+    if (!this._native && view.kind === 'playlist' && view.data?.next_offset != null) {
+      const action = this._action;
+      const valid = () =>
+        this.isConnected &&
+        this._view === view &&
+        this._action === action &&
+        this.entity === entity &&
+        this._key === this._catalogueKey &&
+        this.hass.connection === hass.connection;
+      const loaded = await this._readPlaylist(view, valid);
+      if (!valid()) return;
+      if (!loaded) this._toast('Не удалось получить продолжение. Играют загруженные треки.', 'warning');
+      if (kind === 'playlist') item = view.data;
+    }
     const result = await this._sendPlay(item, kind);
     if (result?.success === false) throw Error('play');
     if (hass.user?.id === this.hass.user?.id)
@@ -380,10 +420,16 @@ class Explorer extends LitElement {
     const extra = this.transcode && !this._native ? { transcode: true } : {};
     if (!ID.test(id) && !item.url) throw Error('track');
     if (kind === 'track' && this.modules.zvuk) {
-      return this.hass.callService('zvuk', 'play_track', { player, track_id: id, ...extra });
+      return playZvukTrack(
+        this.hass,
+        player,
+        id,
+        extra.transcode,
+        this._native ? null : sequenceFrom(this._view.data?.tracks, item),
+      );
     }
     if (!this._native) {
-      const track_ids = item.tracks.map((t) => String(t.id ?? t.track_id));
+      const track_ids = item.tracks.slice(0, 2000).map((t) => String(t.id ?? t.track_id));
       return this.hass.callWS({ type: 'zvuk/queue', action: 'start', player, track_ids, ...extra });
     }
     const result = await this.hass.callWS({
@@ -449,20 +495,20 @@ class Explorer extends LitElement {
     }, 'Трек добавлен в очередь');
   }
 
-  _inspect(raw, kind) {
+  _inspect(raw, kind, anchor) {
     const item = musicItem(raw, kind);
     if (!item) return;
     this._run(async (current) => {
       const account = this.modules.zvuk
         ? await this.hass.callWS({ type: 'zvuk/account', action: 'status' }).catch(() => null)
         : null;
-      if (current()) this._menu = { item, raw, account };
+      if (current()) this._menu = { item: { ...item, cover_url: raw.cover_url }, raw, account, anchor };
     });
   }
 
   _actions() {
     if (!this._menu) return nothing;
-    const { item, raw, account, add } = this._menu;
+    const { item, raw, account, anchor } = this._menu;
     const close = () => (this._menu = null);
     if (this._target && this.tools && this.saveTools)
       return html`<sberstack-sound-actions
@@ -475,85 +521,16 @@ class Explorer extends LitElement {
         .saveTools=${this.saveTools}
         @dismiss=${close}
       ></sberstack-sound-actions>`;
-    const track = item.kind === 'track';
-    const connected = account?.connected && !account.expired;
-    return html`<dialog aria-labelledby="selected" @close=${close}>
-      <div class="menu-head">
-        <div>
-          <h2 id="selected">${item.title}</h2>
-          <small>${item.subtitle}</small>
-        </div>
-        <button class="more" aria-label="Закрыть" @click=${close}>${this._cross()}</button>
-      </div>
-      ${
-        add
-          ? html`<sberstack-sound-account
-              .hass=${this.hass}
-              .account=${account}
-              .addTrackId=${item.id}
-              @sberstack-sound-account-add-done=${close}
-              @sberstack-sound-account-changed=${close}
-            ></sberstack-sound-account>`
-          : html` <div class="controls">
-                ${
-                  track
-                    ? html`<button
-                          class="action"
-                          ?disabled=${!this._canPlay}
-                          @click=${() => {
-                        close();
-                        this._start(raw);
-                      }}
-                        >
-                          Слушать
-                        </button>
-                        ${
-                      this._target
-                        ? html`<button
-                            class="action"
-                            ?disabled=${!this._canPlay}
-                            @click=${() => {
-                        close();
-                        this._enqueue(item.id);
-                      }}
-                          >
-                            В очередь
-                          </button>`
-                        : nothing
-                    }`
-                    : html`<button
-                        class="action"
-                        @click=${() => {
-                      close();
-                      this._open({ ...raw, type: item.kind });
-                    }}
-                      >
-                        Открыть
-                      </button>`
-                }
-                ${
-                  track && connected
-                    ? html`<button class="action" @click=${() => (this._menu = { ...this._menu, add: true })}>
-                        В плейлист
-                      </button>`
-                    : nothing
-                }
-              </div>
-              ${
-                connected
-                  ? html`<sberstack-sound-zvuk-actions
-                      .hass=${this.hass}
-                      .account=${account}
-                      .item=${item}
-                    ></sberstack-sound-zvuk-actions>`
-                  : this.modules.zvuk
-                    ? html`<p class="hint">
-                        Для работы с коллекцией подключите профиль Zvuk в «Библиотеке».
-                      </p>`
-                    : nothing
-              }`
-      }
-    </dialog>`;
+    return html`<sberstack-music-menu
+      .hass=${this.hass}
+      .item=${item}
+      .account=${account}
+      .anchor=${anchor}
+      .play=${this._canPlay ? () => this._start(raw) : null}
+      .openItem=${() => this._open({ ...raw, type: item.kind })}
+      .enqueue=${this._target && this._canPlay ? () => this._enqueue(item.id) : null}
+      @dismiss=${close}
+    ></sberstack-music-menu>`;
   }
 
   _more(raw, kind) {
@@ -563,7 +540,7 @@ class Explorer extends LitElement {
       aria-haspopup="dialog"
       ?disabled=${!!this._action}
       aria-label=${'Действия · ' + (raw.title || raw.id)}
-      @click=${() => this._inspect(raw, kind)}
+      @click=${(event) => this._inspect(raw, kind, event.currentTarget)}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="4" cy="12" r="2" />
@@ -580,7 +557,7 @@ class Explorer extends LitElement {
       <sberstack-sound-track-row
         .track=${track}
         .index=${index}
-        .active=${!!id && id === String(active)}
+        .active=${this.playing ? isCurrent(this.playing, track, this._view.data?.tracks) : !!id && id === String(active)}
         navigable
         .disabled=${!this._canPlay || !!this._action}
       ></sberstack-sound-track-row>
@@ -692,25 +669,17 @@ class Explorer extends LitElement {
 
   _header(data, kind) {
     const artist = kind === 'artist';
-    const shape = artist ? 'round' : 'square';
     const artists =
       Array.isArray(data.artists) && data.artists.length ? data.artists : data.artist ? [data.artist] : [];
-    const initial = artist && [...(data.title || '').trim()][0];
     const play = { artist: 'исполнителя', release: 'альбом', playlist: 'плейлист' }[kind];
     const canPlay = this._canPlay && (this._native || !!data.tracks?.length);
     return html`<header class="entity" style=${palette(data)}>
-      ${
-        data.cover_url?.startsWith('https://') && this._failedCover !== data.cover_url
-          ? html`<img
-              class="entity-art ${shape}"
-              src=${data.cover_url}
-              alt=""
-              loading="lazy"
-              referrerpolicy="no-referrer"
-              @error=${() => (this._failedCover = data.cover_url)}
-            />`
-          : html`<div class="entity-art ${shape} ph" aria-hidden="true">${initial ? initial.toUpperCase() : icon('music')}</div>`
-      }
+      <sberstack-music-item
+        class="entity-art"
+        layout="hero"
+        .kind=${kind}
+        .item=${data}
+      ></sberstack-music-item>
       <div class="entity-meta">
         <div class="entity-kind">${labels[kind]}</div>
         <h2 class="entity-name">${data.title || '—'}</h2>
@@ -734,7 +703,7 @@ class Explorer extends LitElement {
           ${artist && this._canPlay ? html`<button class="action" ?disabled=${!!this._action} @click=${() => this._mix(data, 'artist')}>Подбор по артисту</button>` : nothing}
           ${this._more(data, kind)}
         </div>
-        ${!this._native && canPlay ? html`<small>Загружено треков для воспроизведения · ${data.tracks.length}</small>` : nothing}
+        ${!this._native && canPlay ? html`<small>${data.total > data.tracks.length ? 'Показано треков · ' + data.tracks.length + ' из ' + data.total : 'Треков · ' + data.tracks.length}</small>` : nothing}
       </div>
     </header>`;
   }
@@ -1137,23 +1106,6 @@ class Explorer extends LitElement {
         background: var(--sb-elev-2, var(--_tint));
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       }
-      .entity-art.round {
-        border-radius: var(--ss-radius, 4px);
-      }
-      .entity-art.square {
-        border-radius: var(--ss-radius, 4px);
-      }
-      .entity-art.ph {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font: 600 42px/1 var(--sb-disp, system-ui);
-        color: var(--sb-ink-faint, var(--_secondary));
-      }
-      .entity-art.ph svg {
-        width: 44px;
-        height: 44px;
-      }
       .entity-meta {
         min-width: 0;
         display: flex;
@@ -1364,26 +1316,6 @@ class Explorer extends LitElement {
       }
       .action:hover {
         color: var(--sb-accent, var(--_accent));
-      }
-      dialog {
-        color: var(--sb-ink, var(--_text));
-        background: var(--sb-elev, var(--_surface));
-        border: 1px solid var(--sb-line, var(--_line));
-        border-radius: var(--ss-radius, 4px);
-        max-width: min(480px, 94vw);
-      }
-      dialog::backdrop {
-        background: rgba(0, 0, 0, 0.55);
-      }
-      .menu-head {
-        display: flex;
-        gap: 12px;
-        align-items: flex-start;
-        justify-content: space-between;
-      }
-      .menu-head h2 {
-        margin: 0;
-        font-size: 19px;
       }
       small {
         color: var(--sb-ink-dim, var(--_secondary));

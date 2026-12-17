@@ -287,7 +287,7 @@ test('Отмена очистки экспорта не меняет сохра�
   await page.getByText('Лампа', { exact: true }).waitFor();
 });
 
-test('На телефоне шесть команд помещаются в два ряда, действия устройства остаются рядом', async (t) => {
+test('На телефоне вторичные команды в меню, действия устройства остаются рядом', async (t) => {
   const page = await gate(t);
   await page.getByText('Лампа', { exact: true }).waitFor();
   await page.locator('sberstack-gate-entity-row').evaluate((row) => {
@@ -296,12 +296,16 @@ test('На телефоне шесть команд помещаются в дв
   for (const width of [320, 360, 480, 1366]) {
     await page.setViewportSize({ width, height: 800 });
     const commands = await page
-      .locator('sberstack-gate-toolbar button')
+      .locator('sberstack-gate-toolbar button:visible')
       .evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().top));
-    assert.equal(commands.length, 6);
-    assert.equal(new Set(commands).size, width < 500 ? 2 : 1);
+    assert.equal(commands.length, width < 500 ? 2 : 5);
+    assert.equal(new Set(commands).size, 1);
+    await page.locator('.section-refresh').waitFor();
+    if (width < 500) await page.getByRole('button', { name: /Обслуживание/ }).click();
+    for (const name of ['Импорт','Экспорт','Отправить заново']) await button(page, name).waitFor();
+    if (width < 500) await page.keyboard.press('Escape');
     const row = page.locator('sberstack-gate-entity-row');
-    const actions = await row.locator('select, button').evaluateAll((buttons) =>
+    const actions = await row.locator('.cell-actions select, .cell-actions button').evaluateAll((buttons) =>
       buttons.map((b) => {
         const { y, height } = b.getBoundingClientRect();
         return Math.round(y + height / 2);

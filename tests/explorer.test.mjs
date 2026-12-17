@@ -145,7 +145,9 @@ test('playlist pagination, track action menu, no external queue controls and exp
   await p.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
   await p.getByRole('button', { name: 'Слушать плейлист' }).click();
   await p.getByRole('button', { name: 'Война — Кино' }).press('Enter');
-  await p.waitForFunction(() => calls.some(Array.isArray));
+  await p.waitForFunction(
+    () => calls.filter((c) => c.type === 'zvuk/queue' && c.action === 'start').length === 2,
+  );
   assert.deepEqual(await p.evaluate(() => calls.filter((c) => c.type === 'zvuk/queue' || Array.isArray(c))), [
     {
       type: 'zvuk/queue',
@@ -154,7 +156,14 @@ test('playlist pagination, track action menu, no external queue controls and exp
       track_ids: ['3', '7'],
       transcode: true,
     },
-    ['zvuk', 'play_track', { player: 'media_player.tv', track_id: '3', transcode: true }],
+    {
+      type: 'zvuk/queue',
+      action: 'start',
+      player: 'media_player.tv',
+      track_ids: ['3', '7'],
+      index: 0,
+      transcode: true,
+    },
   ]);
 });
 

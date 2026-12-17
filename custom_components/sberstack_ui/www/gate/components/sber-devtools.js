@@ -12,7 +12,7 @@ const _q = new URL(import.meta.url).search;
 
 const { LitElement, html, css, base, controls, define } = await import(`../../ui.js${_q}`);
 const { t, sberErrorText } = await import(`../localize.js${_q}`);
-const { copyableText, copyText, filterMessages, logTopics, topicSuffix } = await import(`../utils.js${_q}`);
+const { copyableText, filterMessages, logTopics, topicSuffix } = await import(`../utils.js${_q}`);
 const { codeSurfaceStyles } = await import(`../shared-styles.js${_q}`);
 
 /** Row styling per message direction.  ``replay`` marks DevTools injections:
@@ -203,20 +203,6 @@ class SberDevtools extends LitElement {
     } catch {
       return str;
     }
-  }
-
-  /**
-   * Copy text and report the outcome through the panel toast.
-   *
-   * @param {string} text - Text to copy.
-   * @param {string} [label] - Success message.
-   */
-  async _copy(text, label = null) {
-    const ok = await copyText(text);
-    this._toast(
-      ok ? label || t(this.hass, 'devtools.copied') : t(this.hass, 'devtools.copy_failed'),
-      ok ? 'success' : 'error',
-    );
   }
 
   _toast(message, type) {
@@ -713,10 +699,6 @@ class SberDevtools extends LitElement {
     }).reverse();
   }
 
-  _copyVisibleLog() {
-    this._copy(JSON.stringify(this._visibleLog(), null, 2));
-  }
-
   _renderLogSection() {
     const source = this._logPaused ? this._logFrozen : this._messages;
     const messages = this._visibleLog();
@@ -736,9 +718,8 @@ class SberDevtools extends LitElement {
             >
               ${this._logPaused ? t(this.hass, 'devtools.log_resume') : t(this.hass, 'devtools.log_pause')}
             </button>
-            <button class="btn-secondary" ?disabled=${messages.length === 0} @click=${this._copyVisibleLog}>
-              ${t(this.hass, 'devtools.log_copy_shown')}
-            </button>
+            <sberstack-copy-button .hass=${this.hass} ?disabled=${messages.length===0}
+              .value=${messages} .label=${t(this.hass, 'devtools.log_copy_shown')}></sberstack-copy-button>
             <button class="btn-secondary" @click=${this._fetchLog}>
               ${t(this.hass, 'devtools.refresh')}
             </button>

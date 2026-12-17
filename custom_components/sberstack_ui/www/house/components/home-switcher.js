@@ -51,7 +51,7 @@ export class SberHomeHomeSwitcher extends Localized(LitElement) {
       :host { display: inline-flex; min-width: 0; max-width: 220px; }
       select { max-width: 100%; text-overflow: ellipsis; }
       @media (max-width: 650px) { :host { max-width: min(46vw, 190px); } }
-      @media (max-width: 360px) { select { padding-inline: 7px; } }
+      @media (max-width: 460px) { select { padding-inline: 6px; font-size: 14px; } }
     `];
   }
 
@@ -60,7 +60,6 @@ export class SberHomeHomeSwitcher extends Localized(LitElement) {
       return html``;
     }
     const value = this.selectedHomeId || "__all__";
-    const totalDevices = this.homes.reduce((s, h) => s + (h.device_count || 0), 0);
     return html`
       <select class="sh-field"
         @change=${this._onChange}
@@ -68,7 +67,7 @@ export class SberHomeHomeSwitcher extends Localized(LitElement) {
         aria-label=${this.t("automation.homeFilter")}
       >
         <option value="__all__" ?selected=${value === "__all__"}>
-          ${this.t("automation.all")} (${totalDevices})
+          ${this.t("automation.all")}
         </option>
         ${this.homes.map(
           (h) => html`

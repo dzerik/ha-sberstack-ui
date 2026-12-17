@@ -1,3 +1,4 @@
+await import('./item.js'+new URL(import.meta.url).search);
 /** Меню трека, исполнителя, альбома или плейлиста. */
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, nothing, base, controls, define } = await import('../ui.js' + version);
@@ -94,7 +95,8 @@ class StackActions extends LitElement {
     const { kind, id } = this.item;
     const remove = current && !pin;
     const pinned = pin && !current?.pinned;
-    const update = remove ? { remove: { kind, id } } : { favorite: { ...this.item, pinned } };
+    const {title,subtitle}=this.item;
+    const update = remove ? { remove: { kind, id } } : { favorite: { kind,id,title,subtitle,pinned } };
     this._run(
       () => this.saveTools(update),
       remove ? 'Удалено из избранного' : pinned ? 'Добавлено под обложку' : 'Сохранено в избранном',
@@ -174,8 +176,7 @@ class StackActions extends LitElement {
       <dialog aria-labelledby="title" @close=${() => this.dispatchEvent(new CustomEvent('dismiss'))}>
         <header>
           <div>
-            <h2 id="title">${this.item.title}</h2>
-            <small>${this.item.subtitle}</small>
+            <h2 id="title"><sberstack-music-item .item=${this.item}></sberstack-music-item></h2>
           </div>
           <button aria-label="Закрыть" @click=${() => this.renderRoot.querySelector('dialog').close()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>

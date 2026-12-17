@@ -245,7 +245,7 @@ test("main navigation, filters and nested tabs work at mobile width", async (t) 
       } };
     panel.replaceWith(root);
   });
-  const nav = page.getByRole("tablist", { name: "SberHome", exact: true });
+  const nav = page.getByRole("tablist", { name: "Salute", exact: true });
   const top = name => nav.getByRole("tab", { name, exact: true });
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   await page.getByRole("searchbox", { name: /Search/ }).waitFor();

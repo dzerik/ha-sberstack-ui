@@ -1,3 +1,4 @@
+await import('./item.js' + new URL(import.meta.url).search);
 /** Personal successful launches, persisted by Home Assistant. */
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, nothing, base, controls, define } = await import('../ui.js' + version);
@@ -201,8 +202,8 @@ class StackHistory extends LitElement {
               ? html`<button
                   class="action"
                   @click=${() => {
-                this._confirmClear = false;
-              }}
+                    this._confirmClear = false;
+                  }}
                 >
                   Отмена
                 </button>`
@@ -222,13 +223,9 @@ class StackHistory extends LitElement {
                   @click=${() => this._play(item)}
                   aria-label=${item.playable === false ? item.title : `Слушать ${item.title || item.id}`}
                 >
-                  ${item.cover_url ? html`<img src=${item.cover_url} alt="" loading="lazy" />` : html`<span class="art" aria-hidden="true">♪</span>`}
-                  <span class="meta"
-                    ><strong>${item.title || item.id}</strong
-                    ><span
-                      >${item.subtitle || item.kind}${item.playable === false ? (item.kind === 'bluetooth' ? ' · Bluetooth' : ' · Радио') : ''}</span
-                    ></span
-                  >
+                  <sberstack-music-item
+                    .item=${{ ...item, subtitle: (item.subtitle || item.kind) + (item.playable === false ? (item.kind === 'bluetooth' ? ' · Bluetooth' : ' · Радио') : '') }}
+                  ></sberstack-music-item>
                   ${this._order === 'frequent' ? html`<span class="count">${item.count}×</span>` : nothing}
                   ${item.playable === false ? nothing : html`<span class="play" aria-hidden="true">▶</span>`}
                 </button>
@@ -305,39 +302,8 @@ class StackHistory extends LitElement {
     .item:hover {
       background: var(--_tint);
     }
-    img,
-    .art {
-      width: 42px;
-      height: 42px;
-      border-radius: var(--ss-radius, 4px);
-      object-fit: cover;
-      flex-shrink: 0;
-    }
-    .art {
-      display: grid;
-      place-items: center;
-      background: var(--_tint);
-      font-size: 23px;
-    }
-    .meta {
-      min-width: 0;
+    sberstack-music-item {
       flex: 1;
-    }
-    strong,
-    .meta > span {
-      display: block;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    strong {
-      font-size: 14px;
-      color: var(--_text);
-      font-weight: 500;
-    }
-    .meta > span {
-      font-size: 12px;
-      margin-top: 4px;
     }
     .count {
       font-size: 12px;

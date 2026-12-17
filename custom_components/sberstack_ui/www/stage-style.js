@@ -2,9 +2,9 @@ const { css } = await import('./ui.js' + new URL(import.meta.url).search);
 export const style = css`
   :host {
     container-type: inline-size;
-    --sb-stage: var(--primary-background-color, #101116);
+    --sb-stage: var(--primary-background-color, #111212);
     --sb-elev: var(--_surface);
-    --sb-elev-2: var(--secondary-background-color, #292b36);
+    --sb-elev-2: var(--secondary-background-color, #2b2d2c);
     --sb-line: var(--_line);
     --sb-ink: var(--_text);
     --sb-ink-dim: var(--_secondary);
@@ -52,7 +52,9 @@ export const style = css`
   .bar {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     min-width: 0;
     width: 100%;
     color: #fff;
@@ -74,9 +76,10 @@ export const style = css`
     align-items: center;
     min-width: 0;
     max-width: 60%;
+    flex: 1 1 0;
     margin-right: auto;
   }
-  .picker select,
+  .picker,
   .bar .switch,
   .bar .cards,
   .provider {
@@ -87,17 +90,46 @@ export const style = css`
     border: 0;
     color: white;
   }
-  .picker select {
-    height: 44px;
+  .output-caption {
     min-width: 0;
-    appearance: none;
-    field-sizing: content;
-    max-width: 100%;
-    padding: 0 38px;
-    cursor: pointer;
+    display: grid;
+    align-content: center;
+    gap: 2px;
+    height: 44px;
+    padding: 0 36px;
+    text-align: left;
+    line-height: 1.15;
+  }
+  .pinned .output-caption {
+    padding-right: 12px;
+  }
+  .output-caption strong,
+  .output-caption small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .output-caption strong {
     font-size: 14px;
     font-weight: 600;
-    text-overflow: ellipsis;
+  }
+  .output-caption small {
+    font-size: 10px;
+    font-weight: 400;
+    color: #ced3d7;
+  }
+  .picker select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 44px;
+    min-width: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .picker:focus-within {
+    outline: 2px solid var(--_accent);
+    outline-offset: 2px;
   }
   .return-source {
     width: 100%;
@@ -192,7 +224,7 @@ export const style = css`
   }
   .picker optgroup,
   .picker option {
-    background: #1b1e28;
+    background: #202121;
     color: #fff;
   }
   .picker svg {
@@ -228,12 +260,23 @@ export const style = css`
     font-size: 14px;
     font-weight: 600;
   }
-  @container (width < 560px) {
+  @container (width < 630px) {
     .bar .provider {
       display: none;
     }
   }
-  @container (width < 385px) {
+  @container (width < 405px) {
+    .bar .picker:has(~ button ~ button) {
+      flex-basis: 100%;
+    }
+    .bar .send {
+      margin-right: auto;
+    }
+    .output-caption strong {
+      font-size: 13px;
+    }
+  }
+  @container (width < 214px) {
     .bar .send span {
       display: none;
     }
@@ -246,10 +289,10 @@ export const style = css`
     background: var(--_accent);
   }
   .bar button:hover,
-  .picker select:hover {
+  .picker:not(.pinned):hover {
     box-shadow: inset 0 0 0 1px #ffffff90;
   }
-  @container (width<560px) {
+  @container (width<630px) {
     .picker {
       max-width: 100%;
     }

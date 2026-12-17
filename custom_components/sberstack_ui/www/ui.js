@@ -23,6 +23,9 @@ const paths = {
   home: 'm3 10 9-7 9 7v10H15v-7H9v7H3Z',
   diagnostics: 'M2 12h5l3-9 4 18 3-9h5',
   bridge: 'M3 7h17l-4-4M21 17H4l4 4',
+  copy: 'M9 8h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1',
+  check: 'M4 12l5 5L20 6',
+  cross: 'M6 6l12 12M6 18 18 6',
   devices: 'M6 3h12v18H6z M9 7h6 M9 15a3 3 0 1 1 6 0 3 3 0 1 1-6 0',
   queue: 'M3 5h17M3 11h10M3 17h8M16 13l5 3-5 3z',
   lyrics: 'M9 10V6a3 3 0 0 1 6 0v4a3 3 0 1 1-6 0M5 10a7 7 0 0 0 14 0M12 17v4M9 21h6',
@@ -434,6 +437,21 @@ define(
           color: var(--_accent);
           background: transparent;
         }
+        :host([section]) .horizontal { row-gap: 10px; }
+        :host([section]) .horizontal [role='tab'] {
+          flex: 0 0 min(182px, 30%);
+          padding-inline: 2px;
+        }
+        :host([section]) .horizontal [role='tab']:nth-child(2) {
+          flex-basis: min(182px, 38%);
+        }
+        @container (max-width: 530px) {
+          :host([section]) .horizontal [role='tab'] {
+            font-size: clamp(12px, 4cqw, 14px);
+          }
+          :host([section]) .horizontal [role='tab'] svg { display: none; }
+          :host([section]) .horizontal { row-gap: 8px; }
+        }
         .horizontal [role='tab']:focus-visible {
           outline-offset: -3px;
         }
@@ -764,6 +782,18 @@ define(
             margin-inline-start: auto;
             transform: rotate(90deg);
           }
+          :host([inline]) button .current {
+            overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+          }
+          @container stack-panel (max-width:540px) {
+            :host([inline]) button .prefix {display:none}
+            :host([inline]) button {padding-inline:8px;gap:6px}
+          }
+          :host([inline]) button {
+            white-space: nowrap;
+            min-width: 0;
+            min-height: 44px;
+          }
           button[aria-expanded='true'] svg:last-child {
             transform: rotate(-90deg);
           }
@@ -784,10 +814,12 @@ define(
       return html`<button
           type="button"
           aria-controls="sections"
+          aria-label=${this.label+' · '+current?.label}
           aria-expanded=${this.expanded ? 'true' : 'false'}
           @click=${() => (this.expanded = !this.expanded)}
         >
-          ${brand(current?.brand || this.current)} ${this.label} · ${current?.label} ${icon('arrow')}
+          ${brand(current?.brand || this.current)}<span class="prefix">${this.label} ·</span>
+          <span class="current">${current?.label}</span>${icon('arrow')}
         </button>
         <nav id="sections" aria-label=${this.label} @click=${() => (this.expanded = false)}>
           ${(this.items ?? []).map(

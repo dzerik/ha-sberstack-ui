@@ -7,7 +7,7 @@ const { playback, send, coverURL } = await import('./playback.js' + q);
 const { styles } = await import('./styles.js' + q);
 await Promise.all([import('./controls.js' + q), import('./nowplaying.js' + q)]);
 
-const DEFAULT_GLOW = '#7C5CFF';
+const DEFAULT_GLOW = '#88d9b8';
 
 class Deck extends LitElement {
   static properties = {
@@ -92,7 +92,6 @@ class Deck extends LitElement {
   }
 
   _identified(e) {
-    e.stopPropagation();
     if (e.detail.player === this.entity && !this._player?.cover && !this._player?.target)
       this._lookupArtwork(this._art, e.detail.id);
   }

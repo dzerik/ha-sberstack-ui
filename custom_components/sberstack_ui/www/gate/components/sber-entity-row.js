@@ -7,6 +7,7 @@
 
 const _q = new URL(import.meta.url).search;
 const { LitElement, html, css, base, controls, define, icon } = await import(`../../ui.js${_q}`);
+const { rowStyles, deviceRow } = await import(`../../device-table.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
 const { ensureFeatureLabels, featureTitle } = await import(`../feature-labels.js${_q}`);
 
@@ -50,82 +51,18 @@ class SberEntityRow extends LitElement {
     return [
       base,
       controls,
+      rowStyles,
       css`
         :host {
           display: table-row;
-        }
-        :host([offline]) td {
-          opacity: 0.55;
-        }
-        :host(.row-online) td {
-          background: color-mix(in srgb, var(--success-color, #4caf50) 5%, transparent);
-        }
-        :host(.row-offline) td {
-          background: color-mix(in srgb, var(--error-color, #f44336) 5%, transparent);
-        }
-        td {
-          padding: 8px;
-          border-bottom: 1px solid var(--divider-color, #e0e0e0);
-          vertical-align: middle;
-          font-size: 13px;
         }
         .features {
           display: flex;
           flex-wrap: wrap;
           gap: 4px;
         }
-        .feature-tag {
-          display: inline-block;
-          padding: 1px 6px;
-          border-radius: var(--ss-radius-sm, 3px);
-          font-size: 11px;
-          background: var(--secondary-background-color, #eee);
-          color: var(--secondary-text-color);
-        }
-        .badge {
-          display: inline-block;
-          padding: 2px 8px;
-          border-radius: var(--ss-radius-sm, 3px);
-          font-size: 12px;
-          font-weight: 500;
-          color: #fff;
-        }
-        .badge-green {
-          background: var(--success-color, #4caf50);
-        }
-        .badge-grey {
-          background: #9e9e9e;
-        }
-        .badge-yellow {
-          background: var(--warning-color, #ff9800);
-        }
-        .cell-name {
-          min-width: 128px;
-          padding-block: 4px;
-          max-width: 340px;
-          overflow-wrap: anywhere;
-        }
-        .cell-name code {
-          display: block;
-          margin-top: 3px;
-          color: color-mix(in srgb, var(--_text) 66%, var(--_surface));
-          font:
-            400 12px/1.35 ui-monospace,
-            monospace;
-          white-space: normal;
-          overflow-wrap: anywhere;
-          user-select: text;
-        }
-        .name-link {
-          font-size: 14px;
-          font-weight: 600;
-          cursor: pointer;
-          color: var(--_accent);
-          text-decoration: none;
-        }
-        .name-link:hover {
-          text-decoration: underline;
-        }
+        .feature-tag {font-size:11px}
+        .export-source {color:var(--_secondary);font-size:12px}
         .name-link:focus-visible,
         .icon-btn:focus-visible,
         select:focus-visible,
@@ -178,7 +115,7 @@ class SberEntityRow extends LitElement {
           color: var(--primary-color, #03a9f4);
         }
         select {
-          width: auto;
+          flex:1; min-width:0; text-overflow:ellipsis;
           min-height: 32px;
           max-width: 13em;
           font-size: 12px;
@@ -195,91 +132,7 @@ class SberEntityRow extends LitElement {
           height: 16px;
         }
 
-        /* ── Mobile: card layout ── */
-        @media (max-width: 768px) {
-          :host {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            position: relative;
-            padding: 12px 12px 12px 15px;
-            margin-bottom: 8px;
-            border-radius: var(--ss-radius, 4px);
-            border: 1px solid var(--divider-color, #e0e0e0);
-          }
-          :host(.row-online) {
-            border-left: 3px solid var(--success-color, #4caf50);
-          }
-          :host(.row-offline) {
-            border-left: 3px solid var(--error-color, #f44336);
-          }
-          :host(.row-online) td,
-          :host(.row-offline) td {
-            background: none;
-          }
-          td {
-            border-bottom: none;
-            padding: 2px 0;
-            font-size: 13px;
-          }
-          /* Checkbox — top-right corner */
-          .cell-check {
-            position: absolute;
-            top: 10px;
-            right: 10px;
-            padding: 0;
-          }
-          /* Name — prominent, full width */
-          .export-source {
-            font-size: 12px;
-            color: var(--secondary-text-color);
-            overflow-wrap: anywhere;
-          }
-          .cell-name {
-            flex: 0 0 100%;
-            order: 1;
-            font-size: 15px;
-            font-weight: 500;
-            padding-right: 36px;
-            padding-bottom: 2px;
-          }
-          .cell-name {
-            max-width: 100%;
-            min-width: 0;
-            padding-bottom: 6px;
-          }
-          /* Metadata: category, room, state, online — inline row */
-          .cell-cat,
-          .cell-room,
-          .cell-state,
-          .cell-online {
-            order: 3;
-            margin-right: 12px;
-            font-size: 12px;
-          }
-          .cell-cat::before,
-          .cell-room::before,
-          .cell-state::before {
-            font-size: 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
-            color: var(--secondary-text-color);
-            margin-right: 3px;
-            content: attr(data-label);
-          }
-          /* Features — hidden on mobile (visible in detail dialog) */
-          .cell-feat {
-            display: none;
-          }
-          /* Actions — full width bottom row */
-          .cell-actions {
-            min-width: 0;
-            flex: 0 0 100%;
-            order: 9;
-            padding-top: 8px;
-            border-top: 1px solid var(--divider-color, #e0e0e0);
-            margin-top: 6px;
-          }
+        @container devices (max-width: 960px) {
           .actions-cell {
             gap: 2px;
           }
@@ -369,18 +222,6 @@ class SberEntityRow extends LitElement {
     );
   }
 
-  updated() {
-    /* Apply row-level online/offline CSS class */
-    const d = this.device;
-    if (d?.is_online || !d?.is_filled) {
-      this.classList.add('row-online');
-      this.classList.remove('row-offline');
-    } else {
-      this.classList.add('row-offline');
-      this.classList.remove('row-online');
-    }
-  }
-
   connectedCallback() {
     super.connectedCallback();
     ensureFeatureLabels(this.hass, this);
@@ -400,16 +241,15 @@ class SberEntityRow extends LitElement {
       ? `${representation}\n\n${t(this.hass, 'input_boolean.category_warning')}`
       : '';
 
-    return html`
-      <td class="cell-check">
-        <input
+    return deviceRow({
+      hass: this.hass, lead: html`        <input
           type="checkbox"
           aria-label="${t(this.hass, 'row.select', { entity: d.entity_id })}"
           .checked=${this.selected}
           @change=${this._onCheckChange}
         />
-      </td>
-      <td class="cell-name">
+      `,
+      name: html`
         <span
           class="name-link"
           role="button"
@@ -419,7 +259,9 @@ class SberEntityRow extends LitElement {
           @keydown=${(e) => this._onKeyActivate(e, this._onShowDetail)}
           >${d.name || '\u2014'}</span
         >${d.linked_entities ? html` <span class="feature-tag" style="background:var(--info-color,#2196f3);color:#fff">🔗 +${Object.keys(d.linked_entities).length}</span>` : ''}
-        <code>${d.entity_id}</code>
+      `,
+      identifier: d.entity_id,
+      extra: html`
         ${
           d.export_labels?.length
             ? html` <div class="export-source">
@@ -428,11 +270,10 @@ class SberEntityRow extends LitElement {
               </div>`
             : ''
         }
-      </td>
-      <td class="cell-cat" data-label=${t(this.hass, 'table.col_category')}>
-        <code>${d.sber_category}</code>
-      </td>
-      <td class="cell-feat">
+      `,
+      category: [t(this.hass, 'table.col_category'), d.sber_category || "—"],
+      room: [t(this.hass, 'table.col_room'), d.room],
+      details: [t(this.hass, 'table.col_features'), html`
         <div class="features">
           ${(d.features || []).map(
             /* The tag keeps the identifier — the column is narrow and the
@@ -442,15 +283,14 @@ class SberEntityRow extends LitElement {
             (f) => html`<span class="feature-tag" title="${featureTitle(f)}">${f}</span>`,
           )}
         </div>
-      </td>
-      <td class="cell-room" data-label=${t(this.hass, 'table.col_room')}>${d.room || '\u2014'}</td>
-      <td class="cell-state" data-label=${t(this.hass, 'table.col_state')}>${d.state ?? '\u2014'}</td>
-      <td class="cell-online">
-        <span class="badge ${d.is_online ? 'badge-green' : d.is_filled ? 'badge-grey' : 'badge-yellow'}">
+      `],
+      state: [t(this.hass, 'table.col_state'), d.state],
+      status: html`
+        <span class="badge ${d.is_online ? 'good' : d.is_filled ? 'off' : ''}">
           ${d.is_online ? t(this.hass, 'row.online') : d.is_filled ? t(this.hass, 'row.offline') : t(this.hass, 'row.loading')}
         </span>
-      </td>
-      <td class="cell-actions">
+      `,
+      actions: html`
         <div class="actions-cell">
           <select
             aria-label="${t(this.hass, 'row.override', { entity: d.entity_id })}"
@@ -501,8 +341,8 @@ class SberEntityRow extends LitElement {
             ${icon('delete')}
           </button>
         </div>
-      </td>
-    `;
+      `,
+    });
   }
 }
 

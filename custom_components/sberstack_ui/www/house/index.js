@@ -18,8 +18,10 @@ await Promise.all([
   import(`./components/home-switcher.js${_q}`),
 ]);
 
-const { LitElement, html, css, define } = await import("../ui.js" + new URL(import.meta.url).search);
-const { icon, panelBase, tabList } = await import("./panel-ui.js" + new URL(import.meta.url).search);
+const { LitElement, html, define } = await import("../ui.js" + new URL(import.meta.url).search);
+const { sectionName } = await import("../card-config.js" + _q);
+const { sectionHeader, sectionTabs, sectionStyles } = await import("../section.js" + _q);
+const { panelBase, tabList } = await import("./panel-ui.js" + new URL(import.meta.url).search);
 const { Localized } = await import(`./i18n/index.js${_q}`);
 
 const HOME = ["devices", "automations", "settings"];
@@ -33,19 +35,7 @@ class House extends Localized(LitElement) {
     _error: {state: true}, _modalDeviceId: {state: true},
   };
 
-  static styles = [panelBase, css`
-    .header, .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .header { margin-bottom: 8px; justify-content: space-between; }
-    .name { font-size: 19px; font-weight: 600; }
-    @media (max-width: 650px) {
-      .actions button { width: 44px; padding: 0; }
-      .actions button span { display: none; }
-    }
-    @media (max-width: 420px) { .name .version { display: none; } }
-    .actions { min-width: 0; max-width: 100%; }
-    .version { font-size: 13px; font-weight: 400; color: var(--_secondary); }
-    sberstack-state { margin: 8px 0; }
-  `];
+  static styles = [panelBase, sectionStyles];
 
   get _tabs() {
     return this.page === "diagnostics" ? DIAGNOSTICS : HOME;
@@ -147,7 +137,7 @@ class House extends Localized(LitElement) {
       if (force) this._toast(this.t("panel.refreshed"), "success");
     } catch {
       if (this._request === request) {
-        this._error = "Не удалось обновить данные SberHome. Проверьте подключение и повторите попытку.";
+        this._error = "Не удалось обновить данные «Салюта». Проверьте подключение и повторите попытку.";
       }
     } finally {
       if (this._request === request) this._loading = false;
@@ -158,11 +148,13 @@ class House extends Localized(LitElement) {
     this.renderRoot.querySelector("sberstack-toast")?.show(message, type);
   }
 
-  _content() {
+  _content(alerts) {
     switch (this._tab) {
       case "devices":
         return html`<sberstack-house-device-picker .hass=${this.hass}
-          .devices=${this._visibleDevices}></sberstack-house-device-picker>`;
+          .devices=${this._visibleDevices} .waiting=${!this._status} .loading=${this._loading}>
+          <div class="section-alerts" slot="alerts">${alerts}</div>
+        </sberstack-house-device-picker>`;
       case "automations":
         return html`<sberstack-house-automations-view .hass=${this.hass} .homes=${this._homes}
           .selectedHomeId=${this._selectedHomeId}></sberstack-house-automations-view>`;
@@ -179,25 +171,10 @@ class House extends Localized(LitElement) {
 
   render() {
     if (!this._identity) return null;
-    if (!this._status && this._loading) {
-      return html`<sberstack-state kind="busy" .message=${this.t("status.loading")}></sberstack-state>`;
-    }
     const tabs = this._tabs.map(id => ({id, label: this.t("tab." + id)}));
-    return html`
-      <div class="header">
-        <span class="name">SberHome
-          ${this._status?.version ? html`<span class="version">v${this._status.version}</span>` : ""}
-        </span>
-        <div class="actions">
-          <sberstack-house-home-switcher .hass=${this.hass} .homes=${this._homes}
-            .selectedHomeId=${this._selectedHomeId}
-            @home-selected=${e => this._selectHome(e.detail.homeId)}></sberstack-house-home-switcher>
-          <button type="button" aria-label=${this.t("action.refresh")} @click=${() => this._fetchAll(true)}
-            ?disabled=${this._loading} title=${this.t("panel.force_refresh_tooltip")}>
-            ${icon("refresh")}<span>${this.t("action.refresh")}</span>
-          </button>
-        </div>
-      </div>
+    const select = id => { this._tab = id; };
+    const ws = this._status?.ws?.connected;
+    const alerts = html`
       ${this._error ? html`<sberstack-state kind="error" .message=${this._error}></sberstack-state>` : ""}
       ${this._status?.conflict_integrations?.length
         ? html`<sberstack-state .message=${this.t("panel.warn_parallel_integration", {
@@ -205,11 +182,27 @@ class House extends Localized(LitElement) {
           })}></sberstack-state>` : ""}
       ${this._status?.speaker_present && this._status?.staros_settings_available === false
         ? html`<sberstack-state .message=${this.t("panel.warn_speaker_sms_login")}></sberstack-state>` : ""}
+    `;
+    const content = this._tab === "devices" ? this._content(alerts) : html`
+      <div class="section-alerts">${alerts}</div>
+      ${this._status ? this._content() : ""}
+    `;
+    return html`
+      ${sectionHeader({
+        hass: this.hass, id: "home", version: this._status?.version,
+        status: ws == null ? this._status ? "SberHome" : "" : this.t(ws ? "status.connected" : "status.disconnected"),
+        tone: ws == null ? "" : ws ? "ok" : "error",
+        scope: html`<sberstack-house-home-switcher .hass=${this.hass} .homes=${this._homes}
+          .selectedHomeId=${this._selectedHomeId}
+          @home-selected=${e => this._selectHome(e.detail.homeId)}></sberstack-house-home-switcher>`,
+        refresh: () => this._fetchAll(true), busy: this._loading, refreshTitle: this.t("panel.force_refresh_tooltip"),
+      })}
       <div @toast=${e => this._toast(e.detail.message, e.detail.type)}
         @device-toggled=${() => this._fetchAll()}
         @show-device-detail=${e => {this._modalDeviceId = e.detail.deviceId;}}>
-        ${this._status ? tabList({label: "SberHome", tabs, active: this._tab,
-          select: id => { this._tab = id; }, content: this._content()}) : ""}
+        ${this.page === "diagnostics"
+          ? tabList({label: sectionName(this.hass, "home"), tabs, active: this._tab, select, content})
+          : sectionTabs({hass: this.hass, id: "home", items: tabs, current: this._tab, select, content})}
         ${this._modalDeviceId ? html`<sberstack-house-device-modal .hass=${this.hass}
           .deviceId=${this._modalDeviceId}
           @close-modal=${() => {this._modalDeviceId = "";}}></sberstack-house-device-modal>` : ""}

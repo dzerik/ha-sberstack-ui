@@ -148,7 +148,7 @@ export const groups = [
     'Каталог и подборки',
     'sberstack-music',
     'Общий вид трека и поисковой выдачи. Профиль и библиотека переходят в Zvuk. Базовый поиск SBoom остаётся доступен отдельно.',
-    'sboom-browse sboom-account sboom-history sboom-track-row sboom-tile sboom-zvuk-actions sberstack-music sberstack-library sberstack-explorer sberstack-sound-account sberstack-sound-history sberstack-sound-tile sberstack-sound-track-row sberstack-sound-zvuk-actions',
+    'sboom-browse sboom-account sboom-history sboom-track-row sboom-tile sboom-zvuk-actions sberstack-music sberstack-library sberstack-explorer sberstack-sound-account sberstack-sound-history sberstack-sound-tile sberstack-music-item sberstack-music-menu sberstack-sound-track-row sberstack-sound-zvuk-actions',
   ),
   group(
     'domain',

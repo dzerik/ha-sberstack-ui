@@ -174,11 +174,11 @@ class DeckControls extends LitElement {
         transform: scale(0.9);
       }
       .ic:focus-visible {
-        outline: 2px solid var(--sb-accent, #7c5cff);
+        outline: 2px solid var(--sb-accent, #88d9b8);
         outline-offset: 3px;
       }
       .ic.on {
-        color: var(--sb-glow, #7c5cff);
+        color: var(--sb-glow, #88d9b8);
       }
       .ic.liked {
         color: var(--sb-like, #ff5c8a);
@@ -193,7 +193,7 @@ class DeckControls extends LitElement {
         font-family: var(--sb-mono);
         font-size: 8px;
         font-weight: 700;
-        color: var(--sb-glow, #7c5cff);
+        color: var(--sb-glow, #88d9b8);
       }
 
       /* акцентная play/pause — чистый светлый диск, тёмная иконка */
@@ -256,10 +256,10 @@ class DeckControls extends LitElement {
         color: #fff;
       }
       .speed.on {
-        color: var(--sb-glow, #7c5cff);
+        color: var(--sb-glow, #88d9b8);
       }
       .speed:focus-visible {
-        outline: 2px solid var(--sb-accent, #7c5cff);
+        outline: 2px solid var(--sb-accent, #88d9b8);
         outline-offset: 3px;
       }
 
@@ -324,7 +324,7 @@ class DeckControls extends LitElement {
         transform: scale(1.18);
       }
       input[type='range']:focus-visible {
-        outline: 2px solid var(--sb-accent, #7c5cff);
+        outline: 2px solid var(--sb-accent, #88d9b8);
         outline-offset: 1px;
         border-radius: var(--ss-radius, 4px);
       }

@@ -13,7 +13,7 @@
 const _q = new URL(import.meta.url).search;
 const { LitElement, html, css, base, controls, define } = await import(`../../ui.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
-const { copyableText, copyText, formatSberValue } = await import(`../utils.js${_q}`);
+const { copyableText, formatSberValue } = await import(`../utils.js${_q}`);
 
 /** Hard cap on the live buffer — live events are unbounded on the wire. */
 const MAX_COMMANDS = 250;
@@ -219,9 +219,8 @@ class SberCommandConfirm extends LitElement {
           open
             ? html`
                 <div class="row-actions">
-                  <button class="btn-secondary" @click=${() => this._copy(c)}>
-                    ${t(this.hass, 'confirm.copy')}
-                  </button>
+                  <sberstack-copy-button .hass=${this.hass} .value=${c}
+                    .label=${t(this.hass, 'confirm.copy')}></sberstack-copy-button>
                 </div>
                 <table class="keys">
                   <thead>
@@ -240,7 +239,7 @@ class SberCommandConfirm extends LitElement {
                       (k) => html`
                         <tr class=${k.matched ? 'key-ok' : k.reported ? 'key-diff' : 'key-wait'}>
                           <td class="copy-cell">
-                            <sberstack-copy-button
+                            <sberstack-copy-button compact
                               .hass=${this.hass}
                               .value=${copyableText(k)}
                             ></sberstack-copy-button>
@@ -263,10 +262,6 @@ class SberCommandConfirm extends LitElement {
         }
       </div>
     `;
-  }
-
-  async _copy(command) {
-    await copyText(JSON.stringify(command, null, 2));
   }
 
   static get styles() {

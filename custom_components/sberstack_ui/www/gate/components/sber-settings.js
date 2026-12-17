@@ -7,6 +7,7 @@
 
 const _q = new URL(import.meta.url).search;
 const { LitElement, html, css, base, controls, define } = await import(`../../ui.js${_q}`);
+const { settingsStyles, settingsActions } = await import(`../../section.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
 
 /** Setting definitions with metadata for rendering. */
@@ -218,6 +219,7 @@ class SberSettings extends LitElement {
     return [
       base,
       controls,
+      settingsStyles,
       css`
         button:focus-visible,
         input:focus-visible,
@@ -225,57 +227,6 @@ class SberSettings extends LitElement {
         textarea:focus-visible {
           outline: 2px solid var(--primary-color, #03a9f4);
           outline-offset: 2px;
-        }
-        :host {
-          display: block;
-        }
-        .card {
-          background: var(--ha-card-background, var(--card-background-color, #fff));
-          border-radius: var(--ss-radius, 4px);
-          padding: 20px 24px;
-          margin-bottom: 16px;
-          box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0, 0, 0, 0.1));
-        }
-        .card h3 {
-          margin: 0 0 4px 0;
-          font-size: 16px;
-          font-weight: 500;
-          color: var(--primary-text-color);
-        }
-        .note {
-          font-size: 12px;
-          color: var(--secondary-text-color);
-          margin-bottom: 16px;
-          font-style: italic;
-        }
-        .field {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 8px 0;
-          border-bottom: 1px solid var(--divider-color, #e0e0e0);
-        }
-        .field:last-child {
-          border-bottom: none;
-        }
-        .field label {
-          font-size: 14px;
-          color: var(--primary-text-color);
-          flex: 1;
-        }
-        .field input[type='number'] {
-          width: 120px;
-          padding: 6px 10px;
-          border: 1px solid var(--divider-color, #ccc);
-          border-radius: var(--ss-radius, 4px);
-          font-size: 14px;
-          background: var(--card-background-color, #fff);
-          color: var(--primary-text-color);
-          text-align: right;
-        }
-        .field input[type='number']:focus {
-          outline: none;
-          border-color: var(--primary-color, #03a9f4);
         }
         .toggle {
           position: relative;
@@ -318,39 +269,12 @@ class SberSettings extends LitElement {
         .toggle input:checked + .slider::before {
           transform: translateX(20px);
         }
-        .actions {
-          display: flex;
-          gap: 12px;
-          margin-top: 20px;
-          justify-content: flex-end;
-        }
-        button {
-          padding: 8px 20px;
-          border: none;
-          border-radius: var(--ss-radius-sm, 3px);
-          font-size: 14px;
-          cursor: pointer;
-          font-weight: 500;
-          transition: opacity 0.15s;
-        }
-        button:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-        .btn-primary {
-          background: var(--primary-color, #03a9f4);
-          color: #fff;
-        }
-        .btn-secondary {
-          background: var(--secondary-background-color, #f5f5f5);
-          color: var(--primary-text-color);
-        }
         .ro-value {
           font-size: 14px;
           color: var(--secondary-text-color);
           font-weight: 500;
           text-align: right;
-          white-space: nowrap;
+          max-width: 55%; overflow-wrap: anywhere;
         }
         .loading {
           text-align: center;
@@ -370,6 +294,11 @@ class SberSettings extends LitElement {
     }
 
     return html`
+      ${settingsActions({
+        hass: this.hass, save: this._saveSettings, reset: this._resetDefaults,
+        refresh: this._loadSettings, refreshLabel: t(this.hass, 'settings.reread'),
+        busy: this._saving, canSave: this._dirty, saveLabel: t(this.hass, this._saving ? 'settings.saving' : 'settings.save'),
+      })}
       ${
         this._hub
           ? html`
@@ -505,15 +434,6 @@ class SberSettings extends LitElement {
         </div>
       </div>
 
-      <div class="actions">
-        <button class="btn-secondary" @click=${this._resetDefaults} ?disabled=${this._saving}>
-          Вернуть исходные значения
-        </button>
-        <button class="btn-secondary" @click=${this._loadSettings} ?disabled=${this._saving}>Обновить</button>
-        <button class="btn-primary" @click=${this._saveSettings} ?disabled=${!this._dirty || this._saving}>
-          ${this._saving ? t(this.hass, 'settings.saving') : t(this.hass, 'settings.save')}
-        </button>
-      </div>
     `;
   }
 

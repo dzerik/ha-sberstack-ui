@@ -79,11 +79,22 @@ export function registerKit({ LitElement, html, css, nothing, base, controls, de
         controls,
         css`
           :host {
-            display: inline-block;
+            display: inline-flex; vertical-align: middle;
           }
           button {
-            max-width: 100%;
-            overflow-wrap: anywhere;
+            width: 36px; min-height: 36px; padding: 0;
+            background: transparent; color: var(--_secondary);
+          }
+          :host([compact]) button { width: 26px; min-height: 26px; }
+          svg { width: 18px; height: 18px; }
+          :host([compact]) svg {width: 15px; height: 15px;}
+          button:enabled:hover, button:focus-visible { color: var(--_accent); background: var(--_tint); box-shadow: none; }
+          .done { color: var(--success-color, #209351); }
+          .failed { color: var(--error-color, #c23830); }
+          [aria-live] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+          @media (pointer:coarse) {
+            button {width:44px;min-height:44px}
+            :host([compact]) button {width:32px;min-height:32px}
           }
         `,
       ];
@@ -128,6 +139,7 @@ export function registerKit({ LitElement, html, css, nothing, base, controls, de
         if (this.pending !== pending || !this.isConnected) return;
         this.pending = null;
         clearTimeout(this.timer);
+        this.succeeded = ok;
         this.result = ok
           ? ru(this)
             ? 'Скопировано'
@@ -142,12 +154,14 @@ export function registerKit({ LitElement, html, css, nothing, base, controls, de
         return html`<button
           type="button"
           aria-label=${label}
+          title=${this.result || label}
+          class=${this.result ? this.succeeded ? 'done' : 'failed' : ''}
           ?disabled=${this.disabled || !format(this.value)}
           @click=${this.copy}
           @keydown=${(e) => e.stopPropagation()}
         >
-          <span aria-live="polite">${this.result || label}</span>
-        </button>`;
+          ${icon(this.result ? this.succeeded ? 'check' : 'cross' : 'copy')}
+        </button><span aria-live="polite">${this.result}</span>`;
       }
     },
   );
@@ -198,7 +212,7 @@ export function registerKit({ LitElement, html, css, nothing, base, controls, de
           more = lines.length - 14;
         return html`<div class="header">
             <strong>${this.label || 'JSON'}</strong>
-            ${this.hideCopy ? nothing : html`<sberstack-copy-button .hass=${this.hass} .value=${text}></sberstack-copy-button>`}
+            ${this.hideCopy ? nothing : html`<sberstack-copy-button .hass=${this.hass} .label=${(ru(this)?'Копировать ':'Copy ')+(this.label||'JSON')} .value=${text}></sberstack-copy-button>`}
           </div>
           <pre id="payload" aria-label=${this.label || 'JSON'} tabindex="0">
 ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>

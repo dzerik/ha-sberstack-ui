@@ -103,50 +103,6 @@ export function deepActiveElement() {
 }
 
 /**
- * Copy text to the clipboard, falling back to the legacy path.
- *
- * ``navigator.clipboard`` is undefined in insecure contexts (plain-HTTP
- * Home Assistant installs are common) and rejects when the permission is
- * denied, so both failure modes fall through to a hidden textarea.
- *
- * @param {string} text - Text to place on the clipboard.
- * @returns {Promise<boolean>} True when the text was copied.
- */
-export async function copyText(text) {
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    /* Insecure context or permission denied — try the legacy path. */
-  }
-  return legacyCopy(text);
-}
-
-/**
- * ``document.execCommand("copy")`` fallback for insecure contexts.
- *
- * @param {string} text - Text to place on the clipboard.
- * @returns {boolean} True when the copy command succeeded.
- */
-function legacyCopy(text) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    return document.execCommand('copy');
-  } catch {
-    return false;
-  } finally {
-    document.body.removeChild(ta);
-  }
-}
-
-/**
  * Topic without the ``sberdevices/v1/<login>/`` prefix: ``down/commands``.
  *
  * The login is the same on every row of one bridge's log, so showing it

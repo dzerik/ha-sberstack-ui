@@ -1,3 +1,4 @@
+await import('./item.js'+new URL(import.meta.url).search);
 /** Общая полоса под плеером. Отсчёт локальный, паузу в назначенный срок делает HA. */
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, nothing, base, controls, define } = await import('../ui.js' + version);
@@ -449,7 +450,7 @@ class StackTools extends LitElement {
             ?disabled=${this._busy}
             @click=${() => this.dispatchEvent(new CustomEvent('saved-play', { detail: item }))}
           >
-            ${item.title}
+            <sberstack-music-item .item=${item}></sberstack-music-item>
           </button>
           <button
             class="action"
@@ -518,7 +519,7 @@ class StackTools extends LitElement {
                   @click=${() => this._run(() => this._quickPlay(item), 'Команда принята')}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7z" /></svg>
-                  <span class="ellipsis">${item.title}</span>
+                  <sberstack-music-item layout="compact" .item=${item}></sberstack-music-item>
                 </button>`;
               })}
             </div>`

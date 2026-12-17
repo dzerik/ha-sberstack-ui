@@ -11,6 +11,7 @@
  */
 
 const { LitElement, html, css, define } = await import("../../ui.js" + new URL(import.meta.url).search);
+const { settingsStyles, settingsActions } = await import("../../section.js" + new URL(import.meta.url).search);
 const { panelBase } = await import("../panel-ui.js" + new URL(import.meta.url).search);
 const { Localized } = await import(`../i18n/index.js${new URL(import.meta.url).search}`);
 
@@ -103,11 +104,6 @@ export class SberHomeSettings extends Localized(LitElement) {
     this._dirty = true;
   }
 
-  async _refresh() {
-    await this.hass.callWS({ type: "sberhome/force_refresh" });
-    this._toast(this.t("settings.refresh_requested"), "info");
-  }
-
   async _export() {
     try {
       const config = await this.hass.callWS({ type: "sberhome/export_config" });
@@ -152,21 +148,10 @@ export class SberHomeSettings extends Localized(LitElement) {
   }
 
   static get styles() {
-    return [panelBase, css`
-      :host { display: block; padding: 22px 20px; width: 100%; box-sizing:border-box; }
-      .field { margin-bottom: 16px; }
-      label { display: block; margin-bottom: 4px; color: var(--primary-text-color); font-size: 14px; }
-      .hint { color: var(--secondary-text-color); font-size: 12px; margin-top: 4px; }
-      input[type="number"] { width: 100%; }
-      input[aria-invalid="true"] { border-color: var(--error-color, #f44336); }
-      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
-      .file-label { cursor: pointer; margin: 0; }
+    return [panelBase, settingsStyles, css`
+      .file-label {display:flex;align-items:center;justify-content:center;min-height:44px;cursor:pointer;margin:0;
+        padding:10px 14px;border-radius:var(--ss-radius-sm);background:var(--_tint);font-weight:550;color:var(--_text)}
       .file-label:focus-within { outline: 2px solid var(--sh-accent); outline-offset: 2px; }
-      @media (max-width: 720px) {
-        :host { padding: 14px 12px; }
-        .actions > * { flex: 1 1 100%; }
-      }
-      h3 { margin: 0 0 8px; font-size: 15px; }
       .file-label input { position: absolute; width: 1px; height: 1px; opacity: 0; }
     `];
   }
@@ -175,25 +160,28 @@ export class SberHomeSettings extends Localized(LitElement) {
     if (!this._settings) return html`<div>${this.t("status.loading")}</div>`;
     const invalid = this._invalidKeys();
     return html`
+      ${settingsActions({
+        hass: this.hass, save: this._save, reset: this._resetDefaults,
+        refresh: this._load, refreshLabel: this.t("settings.refresh"), saveLabel: this.t("settings.save"),
+        busy: this._busy, canSave: this._dirty && invalid.length === 0,
+      })}
+      <div class="card">
+      <h3>${this.t("tab.settings")}</h3>
       ${FIELDS.map((f) => {
         const limits = this._limits[f.key] || {};
         const id = `field-${f.key}`;
         return html`<div class="field">
-          <label for=${id}>${this.t(`settings.field.${f.key}`)}</label>
+          <label for=${id}>${this.t(`settings.field.${f.key}`)}
+            <small>${this.t(`settings.hint.${f.key}`, limits)}</small>
+          </label>
           <input class="sh-field" id=${id} type="number" min=${limits.min} max=${limits.max} step=${f.step}
             aria-invalid=${invalid.includes(f.key) ? "true" : "false"}
             .value=${String(this._settings[f.key] ?? "")}
             @input=${(e) => this._onInput(f.key, e.target.value)}>
-          <div class="hint">${this.t(`settings.hint.${f.key}`, limits)}</div>
         </div>`;
       })}
-      <div class="actions">
-        <button class="sh-action primary" @click=${this._save} ?disabled=${!this._dirty || this._busy || invalid.length > 0}>
-          ${this.t("settings.save")}
-        </button>
-        <button class="sh-action" @click=${this._resetDefaults} ?disabled=${this._busy}>${this.t("settings.reset")}</button>
-        <button class="sh-action" @click=${this._refresh}>${this.t("settings.refresh")}</button>
       </div>
+      <div class="card">
       <h3>${this.t("settings.backup")}</h3>
       <div class="hint" style="margin-bottom:8px">${this.t("settings.backup_hint")}</div>
       <div class="actions">
@@ -202,7 +190,7 @@ export class SberHomeSettings extends Localized(LitElement) {
           ${this.t("settings.import")}
           <input type="file" accept="application/json,.json" @change=${this._import} ?disabled=${this._busy}>
         </label>
-      </div>
+      </div></div>
     `;
   }
 }

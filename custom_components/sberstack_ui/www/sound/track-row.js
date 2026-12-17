@@ -1,5 +1,6 @@
+await import('./item.js' + new URL(import.meta.url).search);
 const version = new URL(import.meta.url).search;
-const { LitElement, html, css, base, define } = await import('../ui.js' + version);
+const { LitElement, html, css, base, nothing, define } = await import('../ui.js' + version);
 
 class StackTrackRow extends LitElement {
   static get properties() {
@@ -9,7 +10,6 @@ class StackTrackRow extends LitElement {
       active: { type: Boolean, reflect: true },
       navigable: { type: Boolean },
       disabled: { type: Boolean, reflect: true },
-      _failedCover: { state: true },
     };
   }
 
@@ -105,7 +105,7 @@ class StackTrackRow extends LitElement {
         border-left-color: var(--sb-accent, var(--_accent));
       }
 
-      /* --- Левый слот: номер ИЛИ обложка --- */
+      /* --- Номер и обложка --- */
       .lead {
         flex: none;
         display: flex;
@@ -114,7 +114,7 @@ class StackTrackRow extends LitElement {
       }
 
       .num {
-        width: 32px;
+        width: 26px;
         text-align: center;
         font-family: var(--sb-mono, ui-monospace), monospace;
         font-size: 13px;
@@ -131,30 +131,6 @@ class StackTrackRow extends LitElement {
         background: var(--sb-elev-2, var(--_tint));
       }
 
-      .cover img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        display: block;
-      }
-
-      /* Плейсхолдер обложки (SVG нота) */
-      .ph {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--sb-ink-faint, var(--_secondary));
-      }
-
-      .ph svg {
-        width: 18px;
-        height: 18px;
-        fill: currentColor;
-      }
-
-      /* --- Центр --- */
       .info {
         min-width: 0;
         flex: 1;
@@ -248,6 +224,16 @@ class StackTrackRow extends LitElement {
         height: 16px;
       }
 
+      .lead .eq {
+        box-sizing: border-box;
+        width: 26px;
+        padding-inline: 5px;
+      }
+      .meta .eq {
+        box-sizing: border-box;
+        width: 34px;
+        padding-left: 18px;
+      }
       .eq span {
         flex: 1;
         background: var(--sb-accent, var(--_accent));
@@ -300,7 +286,8 @@ class StackTrackRow extends LitElement {
           width: 32px;
           height: 32px;
         }
-        .num {
+        .num,
+        .lead .eq {
           width: 23px;
         }
       }
@@ -322,19 +309,7 @@ class StackTrackRow extends LitElement {
     const dur = this._duration();
     const title = t.title || (hasIndex ? '—' : `#${t.id ?? t.track_id ?? ''}`);
     const album = t.release_id || t.album?.id;
-    const cover =
-      t.cover_url?.startsWith('https://') && this._failedCover !== t.cover_url
-        ? html`<img
-            src=${t.cover_url}
-            alt=""
-            loading="lazy"
-            referrerpolicy="no-referrer"
-            @error=${() => (this._failedCover = t.cover_url)}
-          />`
-        : html`<div class="ph" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" /></svg>
-          </div>`;
-
+    const cover = html`<sberstack-music-item layout="art" .item=${t}></sberstack-music-item>`;
     return html`
       <div
         class="row"
@@ -348,15 +323,18 @@ class StackTrackRow extends LitElement {
               ? html`<div class="num">${this.index}</div>`
               : hasIndex && this.active
                 ? html`<div class="eq" aria-hidden="true"><span></span><span></span><span></span></div>`
-                : this.navigable && album
-                  ? html`<button
-                      class="cover"
-                      aria-label=${'К альбому · ' + title}
-                      @click=${(e) => this._navigate(e, { id: album, type: 'release' })}
-                    >
-                      ${cover}
-                    </button>`
-                  : html`<div class="cover">${cover}</div>`
+                : nothing
+          }
+          ${
+            this.navigable && album
+              ? html`<button
+                  class="cover"
+                  aria-label=${'К альбому · ' + title}
+                  @click=${(e) => this._navigate(e, { id: album, type: 'release' })}
+                >
+                  ${cover}
+                </button>`
+              : html`<div class="cover">${cover}</div>`
           }
         </div>
 

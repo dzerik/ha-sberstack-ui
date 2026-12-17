@@ -18,6 +18,7 @@ await Promise.all([
 ]);
 
 const { LitElement, html, css, base, controls, define } = await import(`../ui.js${_q}`);
+const { sectionHeader, sectionTabs, sectionStyles } = await import(`../section.js${_q}`);
 const { MessageBus } = await import(`./message-bus.js${_q}`);
 const { t } = await import(`./localize.js${_q}`);
 const { needsReauth, navigateTo, REAUTH_PATH } = await import(`./utils.js${_q}`);
@@ -51,6 +52,7 @@ class GateView extends LitElement {
       _devicesExtra: { type: Object },
       _status: { type: Object },
       _loading: { type: Boolean },
+      _reading: { state: true },
       _error: { type: String },
     };
   }
@@ -71,7 +73,7 @@ class GateView extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._autoRefresh = setInterval(() => this._fetchAll(), 15000);
+    this._autoRefresh = setInterval(() => { if (!this._loading && !this._reading) this._fetchAll(); }, 15000);
     this._visibilityHandler = () => {
       if (document.visibilityState === 'visible') this._fetchAll();
     };
@@ -82,6 +84,7 @@ class GateView extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._reading = null;
     if (this._autoRefresh) {
       clearInterval(this._autoRefresh);
       this._autoRefresh = null;
@@ -118,11 +121,13 @@ class GateView extends LitElement {
 
   async _fetchAll() {
     if (!this.isConnected || !this.hass) return;
+    const request = (this._reading = Symbol());
     try {
       const [devResult, statusResult] = await Promise.all([
         this.hass.callWS({ type: 'sber_mqtt_bridge/devices' }),
         this.hass.callWS({ type: 'sber_mqtt_bridge/status' }),
       ]);
+      if (this._reading !== request) return;
       /* Everything the backend sends *except* the device list, forwarded
        * verbatim.  This used to hand-copy four named keys, so every counter
        * the backend added later silently read 0 in the panel: that is the
@@ -137,7 +142,9 @@ class GateView extends LitElement {
       this._status = statusResult;
       this._error = '';
     } catch (e) {
-      this._error = e.message || String(e);
+      if (this._reading === request) this._error = e.message || String(e);
+    } finally {
+      if (this._reading === request) this._reading = null;
     }
   }
 
@@ -498,21 +505,12 @@ class GateView extends LitElement {
     return [
       base,
       controls,
+      sectionStyles,
       css`
         :host {
           display: block;
           min-width: 0;
         }
-        .bridge-version {
-          color: var(--_secondary);
-          margin: 0 0 12px;
-          font-size: 13px;
-        }
-
-        .toolbar-wrapper {
-          margin-bottom: 16px;
-        }
-
         .card {
           background: var(--card-background-color, #fff);
           border-radius: var(--ss-radius, 4px);
@@ -577,60 +575,40 @@ class GateView extends LitElement {
   /* ---------- render ---------- */
 
   render() {
-    const connected = this._status?.connected ?? false;
-
-    return html`
-      <div class="bridge-version">MQTT-SberGate ${this._status?.version || ''}</div>
-
+    const s = this._status;
+    const phase = s?.phase || (s?.connected ? "ready" : "disconnected");
+    const health = s?.health;
+    const warn = health?.score && health.score !== "healthy";
+    const tone = ["auth_failed", "disconnected"].includes(phase) || health?.score === "unhealthy"
+      ? "error" : phase === "ready" && !warn ? "ok" : "warn";
+    const alerts = html`
       ${this._error ? html`<sberstack-state kind="error" .message=${this._error}></sberstack-state>` : ''}
       ${this._renderAuthFailedBanner()} ${this._renderConnectionErrorBanner()} ${this._renderConflictBanner()}
-      ${this.page === 'diagnostics' ? this._renderDevtools() : this._renderBridge(connected)}
+    `;
+    return html`
+      ${sectionHeader({
+        hass: this.hass, id: "bridge", version: s?.version,
+        status: s ? t(this.hass, `phase.${phase}.label`) + (warn ? " · ⚠ " + health.score : "") : "",
+        hint: warn ? health.issues?.join(", ") : t(this.hass, `phase.${phase}.desc`),
+        tone: s ? tone : "", refresh: this._onToolbarRefresh, busy: this._loading || !!this._reading,
+      })}
+      ${this.page === 'diagnostics' ? html`<div class="section-alerts">${alerts}</div>${this._renderDevtools()}` : this._renderBridge(alerts)}
       <sberstack-toast></sberstack-toast>
     `;
   }
 
-  _renderBridge(connected) {
+  _renderBridge(alerts) {
     return html`
-      <div class="toolbar-wrapper">
-        <sberstack-gate-toolbar
-          .hass=${this.hass}
-          .connected=${connected}
-          .phase=${this._status?.phase || 'disconnected'}
-          .totalDevices=${this._devicesExtra.total ?? 0}
-          .acknowledgedCount=${this._devicesExtra.acknowledged_count ?? 0}
-          .cloudKnownCount=${this._devicesExtra.cloud_known_count ?? 0}
-          .loading=${this._loading}
-          .healthScore=${this._status?.health?.score || 'healthy'}
-          .healthIssues=${this._status?.health?.issues || []}
-          @toolbar-refresh=${this._onToolbarRefresh}
-          @toolbar-republish=${this._onToolbarRepublish}
-          @toolbar-wizard=${this._onToolbarWizard}
-          @toolbar-export=${this._onToolbarExport}
-          @toolbar-import=${this._onToolbarImport}
-          @toolbar-clear-all=${this._onToolbarClearAll}
-          @toolbar-auto-link=${this._onToolbarAutoLink}
-          @toolbar-toast=${(e) => this._showToast(e.detail.message, e.detail.type)}
-        ></sberstack-gate-toolbar>
-      </div>
-
-      <sberstack-tabs
-        .label=${t(this.hass, 'panel.sections')}
-        .items=${TABS.map((id) => ({ id, label: t(this.hass, `tab.${id}`) }))}
-        .current=${this._tab}
-        @sberstack-tab=${(e) => {
-          if (e.target === e.currentTarget && TABS.includes(e.detail.id)) this._tab = e.detail.id;
-        }}
-      >
-        <div slot=${this._tab}>
-          ${
-            this._tab === 'devices'
-              ? this._renderDevices()
-              : this._tab === 'status'
-                ? this._renderStatus()
-                : this._renderSettings()
-          }
-        </div>
-      </sberstack-tabs>
+      ${sectionTabs({
+        hass: this.hass, id: "bridge",
+        items: TABS.map(id => ({ id, label: t(this.hass, `tab.${id}`) })),
+        current: this._tab,
+        select: id => { this._tab = id; },
+        content: this._tab === "devices" ? this._renderDevices(alerts) : html`
+          <div class="section-alerts">${alerts}</div>
+          ${this._tab === 'status' ? this._renderStatus() : this._renderSettings()}
+        `,
+      })}
 
       <sberstack-gate-wizard
         .hass=${this.hass}
@@ -647,17 +625,32 @@ class GateView extends LitElement {
 
   /* ---------- tab: devices ---------- */
 
-  _renderDevices() {
+  _renderDevices(alerts) {
     return html`
       <sberstack-gate-device-table
         .hass=${this.hass}
         .devices=${this._devices}
         .devicesExtra=${this._devicesExtra}
+        .waiting=${!this._status} .failed=${!!this._error}
         @remove-entities=${this._onRemoveEntities}
         @set-override=${this._onSetOverride}
         @sync-entity=${this._onSyncEntity}
         @link-entity=${this._onLinkEntity}
-      ></sberstack-gate-device-table>
+      >
+        <sberstack-gate-toolbar
+          .hass=${this.hass}
+          .totalDevices=${this._devicesExtra.total ?? this._devices.length}
+          .loading=${this._loading || !this._status}
+          @toolbar-republish=${this._onToolbarRepublish}
+          @toolbar-wizard=${this._onToolbarWizard}
+          @toolbar-export=${this._onToolbarExport}
+          @toolbar-import=${this._onToolbarImport}
+          @toolbar-clear-all=${this._onToolbarClearAll}
+          @toolbar-auto-link=${this._onToolbarAutoLink}
+          @toolbar-toast=${(e) => this._showToast(e.detail.message, e.detail.type)}
+        ></sberstack-gate-toolbar>
+        <div class="section-alerts" slot="alerts">${alerts}</div>
+      </sberstack-gate-device-table>
     `;
   }
 

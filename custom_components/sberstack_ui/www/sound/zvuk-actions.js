@@ -1,6 +1,6 @@
 /** Owner-scoped actions in the album, podcast and track menus. */
 const version = new URL(import.meta.url).search;
-const { LitElement, html, css, nothing, base, controls, define } = await import('../ui.js' + version);
+const { LitElement, html, css, nothing, base, controls, icon, define } = await import('../ui.js' + version);
 const { choiceStyles } = await import('./styles.js' + version);
 
 class StackZvukActions extends LitElement {
@@ -64,7 +64,7 @@ class StackZvukActions extends LitElement {
           new CustomEvent('zvuk-identified', {
             bubbles: true,
             composed: true,
-            detail: { id: this.item.id, player: this.player },
+            detail: { id: this.item.id, player: this.player, index: current.index },
           }),
         );
         this.account = { connected: true, revision: current.revision };
@@ -194,11 +194,13 @@ class StackZvukActions extends LitElement {
       </div>`;
     }
     const save = state?.export;
+    const explain = save && !save.available && !save.exists;
     return html`<section aria-label="Личная коллекция Zvuk">
       ${
         state
           ? html`<div>
               <button class="action" ?disabled=${!!this._busy} @click=${() => this._change('favorite')}>
+                ${icon('heart', 'M12 21 3 12C-2 5 7 0 12 6c5-6 14-1 9 6Z')}
                 ${state.favorite ? 'Убрать из Zvuk' : 'В коллекцию Zvuk'}
               </button>
               ${
@@ -208,30 +210,39 @@ class StackZvukActions extends LitElement {
                       ?disabled=${!!this._busy}
                       @click=${() => this._change('hide')}
                     >
+                      ${icon('hide', 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M5 5l14 14')}
                       ${state.hidden ? 'Вернуть в рекомендации' : 'Скрыть в Zvuk'}
                     </button>`
                   : nothing
               }
               ${
                 save && this.hass.user.is_admin
-                  ? html`<button
-                      class="action"
-                      ?disabled=${!!this._busy || !save.available}
-                      @click=${() => this._change('export')}
+                  ? html`<span
+                      class="download"
+                      tabindex=${explain ? '0' : nothing}
+                      aria-describedby=${explain ? 'unavailable' : nothing}
+                      aria-label=${explain ? 'Скачать в HA' : nothing}
+                      @click=${(e) => {
+                        if (explain) e.currentTarget.focus();
+                      }}
                     >
-                      ${save.exists ? 'Файл в HA' : this._busy === 'export' ? 'Скачивание…' : 'Скачать в HA'}
-                    </button>`
+                      <button
+                        class="action"
+                        aria-describedby=${explain ? 'unavailable' : nothing}
+                        ?disabled=${!!this._busy || !save.available}
+                        @click=${() => this._change('export')}
+                      >
+                        ${icon('save', 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5')}
+                        ${save.exists ? 'Файл в HA' : this._busy === 'export' ? 'Скачивание…' : 'Скачать в HA'}
+                      </button>
+                      ${explain ? html`<span id="unavailable" role="tooltip">Для этого трека нет разрешённого источника файла.</span>` : nothing}</span
+                    >`
                   : nothing
               }
             </div>`
           : this._busy
             ? html`<small>Проверяю коллекцию Zvuk…</small>`
             : html`<button class="action" @click=${this._load}>Обновить Zvuk</button>`
-      }
-      ${
-        save && !save.available && !save.exists
-          ? html`<small> Для трека №${this.item.id} нет разрешённого источника файла. </small>`
-          : nothing
       }
       ${this._notice ? html`<small role="status">${this._notice}</small>` : nothing}
     </section>`;
@@ -244,6 +255,65 @@ class StackZvukActions extends LitElement {
         :host {
           display: block;
           min-width: 0;
+        }
+        .download {
+          position: relative;
+          display: flex;
+          flex: 1 1 auto;
+        }
+        .download:has([role='tooltip']) button {
+          pointer-events: none;
+        }
+        [role='tooltip'] {
+          display: none;
+          position: absolute;
+          z-index: 2;
+          bottom: calc(100% + 3px);
+          right: 0;
+          width: min(224px, 100%);
+          box-sizing: border-box;
+          line-height: 1.35;
+          font-size: 12px;
+          color: #fff;
+          background: #161818;
+          border: 1px solid #ffffff36;
+          box-shadow: 0 2px 6px #0003;
+          border-radius: 4px;
+          padding: 7px 10px;
+          pointer-events: none;
+        }
+        .download:is(:hover, :focus-within) [role='tooltip'] {
+          display: block;
+        }
+        :host([compact]) section {
+          border: none;
+          margin: 0;
+          padding: 4px 0 0;
+        }
+        :host([compact]) section div {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          gap: 0;
+        }
+        section button.action {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          min-height: 44px;
+        }
+        :host([compact]) button.action {
+          padding: 0 12px;
+          font-weight: 400;
+          border: 0;
+          background: none;
+          justify-content: flex-start;
+          gap: 12px;
+        }
+        :host([compact]) button.action:enabled:hover {
+          background: var(--_tint);
+        }
+        :host([compact]) small {
+          padding: 6px 12px;
         }
         .ratings {
           justify-content: center;

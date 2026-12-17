@@ -580,3 +580,291 @@ test('Station saves local delivery for the selected player without issuing playb
   await p.getByLabel('Сущность').selectOption('media_player.tv');
   assert.equal(await option.count(), 0);
 });
+
+test('Алиса продолжает с выбранной строки Избранного, даже если закрыть панель', async (t) => {
+  const p = await boot(t);
+  await p.evaluate(() => {
+    const fallback = ws;
+    window.ws = async (m) => {
+      if (m.action === 'library')
+        return {
+          connected: true,
+          playback_ids: ['41', '42', '43', '44'],
+          tracks: ['41', '42', '43'].map((id) => ({ id, title: 'Трек ' + id })),
+        };
+      if (m.type === 'zvuk/account' && m.action === 'status') return { connected: true, revision: 'r' };
+      return fallback(m);
+    };
+  });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  for (const name of ['Библиотека', 'Избранное']) await p.getByRole('tab', { name, exact: true }).click();
+  await p.getByText('Трек 42', { exact: true }).first().click();
+  await p.getByRole('button', { name: /Вернуться.*Избранное/ }).waitFor();
+  await p.evaluate(() => panel.remove());
+  const played = await p.evaluate(() =>
+    calls.filter((m) => Array.isArray(m) || (m.type === 'zvuk/queue' && m.action === 'start')),
+  );
+  assert.equal(played.length, 1);
+  assert.deepEqual(played[0], {
+    type: 'zvuk/queue',
+    action: 'start',
+    player: 'media_player.max',
+    track_ids: ['41', '42', '43', '44'],
+    index: 1,
+  });
+});
+
+test('Одна обложка для всех представлений, повторное открытие без загрузки, сбой CDN', async (t) => {
+  const p = await boot(t);
+  let requests = 0;
+  await p.route('https://cdn-image.zvuk.com/**', (r) => {
+    requests++;
+    return r.fulfill({
+      path: 'custom_components/sberstack_ui/www/brands/zvuk.png',
+      contentType: 'image/png',
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  });
+  await p.evaluate(async () => {
+    await import(url + 'sound/item.js');
+    window.cover = () => {
+      const el = document.createElement('sberstack-music-item');
+      el.item = {
+        title: 'Рок',
+        artists: ['Группа'],
+        cover_url: 'https://cdn-image.zvuk.com/pic?id=5&size=100x100&type=release',
+      };
+      document.body.prepend(el);
+      return el;
+    };
+    window.first = cover();
+  });
+  await p.waitForFunction(() => first.shadowRoot?.querySelector('img')?.naturalWidth);
+  await p.evaluate(() => {
+    window.saved = first.shadowRoot.querySelector('img');
+    first.remove();
+    window.second = cover();
+  });
+  await p.waitForFunction(() => second.shadowRoot?.querySelector('img')?.naturalWidth);
+  assert.equal(await p.evaluate(() => second.shadowRoot.querySelector('img') === saved), true);
+  assert.equal(requests, 1);
+  await p.evaluate(() => {
+    document.body.prepend(first);
+    second.item = { title: 'Звезда', type: 'artist', cover_url: 'data:text/html,no' };
+  });
+  await p
+    .locator('sberstack-music-item .ph')
+    .getByText('З', { exact: true })
+    .or(p.locator('sberstack-music-item .ph').filter({ hasText: 'З' }))
+    .first()
+    .waitFor();
+  assert.equal(await p.evaluate(() => first.shadowRoot.querySelector('img')?.alt), '');
+});
+test('Действия открываются у строки, не сдвигают список и объясняют недоступную загрузку', async (t) => {
+  const p = await boot(t);
+  await p.evaluate(() => {
+    const fallback = ws;
+    window.ws = async (m) => {
+      if (m.action === 'library')
+        return {
+          connected: true,
+          tracks: [{ id: '42', title: 'Трек 42', artists: ['AC/DC'] }],
+          artists: [{ id: '8', title: 'Группа' }],
+          releases: [{ id: '9', title: 'Альбом' }],
+        };
+      if (m.action === 'status') return { connected: true, revision: 'r' };
+      if (m.action === 'membership') return { favorite: true, hidden: false, export: { available: false } };
+      return fallback(m);
+    };
+  });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  for (const name of ['Библиотека', 'Избранное']) await p.getByRole('tab', { name, exact: true }).click();
+  const more = p.getByRole('button', { name: 'Действия · Трек 42' });
+  await more.waitFor();
+  assert.equal(await p.locator('sberstack-sound-account .open sberstack-music-item').count(), 3);
+  for (const width of [1440, 375]) {
+    await p.setViewportSize({ width, height: 720 });
+    await more.scrollIntoViewIfNeeded();
+    const before = await more.boundingBox();
+    await more.click();
+    const menu = p.getByRole('dialog'),
+      save = menu.getByRole('button', { name: 'Скачать в HA' });
+    await save.waitFor();
+    assert.ok(await save.isDisabled());
+    const tip = menu.locator('[role=tooltip]');
+    assert.equal(await tip.isVisible(), false);
+    await menu.locator('.download').hover();
+    await tip.waitFor();
+    assert.match(await tip.innerText(), /источник/);
+    const rect = await menu.boundingBox();
+    assert.ok(rect.x >= 0 && rect.x + rect.width <= width && rect.y >= 0 && rect.y + rect.height <= 720);
+    assert.ok(Math.abs((await more.boundingBox()).y - before.y) < 1);
+    await p.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+  }
+});
+
+test('Алиса: Frozen, A Girl Like You и продолжение после 48-й из 147 строк', async (t) => {
+  const p = await boot(t);
+  await p.evaluate(() => {
+    const fallback = ws;
+    window.trackList = Array.from({ length: 147 }, (_, i) => ({
+      id: String(i + 1),
+      title: i === 6 ? 'Frozen' : i === 7 ? 'A Girl Like You' : 'Трек ' + (i + 1),
+    }));
+    window.ws = async (m) => {
+      if (m.action === 'playlist')
+        return {
+          title: '90-е | Хиты',
+          id: '9',
+          total: 147,
+          next_offset: m.offset + 48 < 147 ? m.offset + 48 : null,
+          tracks: trackList.slice(m.offset, m.offset + 48),
+        };
+      if (m.type === 'zvuk/current') return { track_id: String(playing), revision: 'r', index: playing - 1 };
+      return fallback(m);
+    };
+    window.showTrack = (id) => {
+      window.playing = id;
+      entity(
+        'media_player.max',
+        'Яндекс Станция Макс',
+        'yandex_station',
+        {
+          supported_features: 4608,
+          media_duration: 367,
+          media_position: id ? 12 : 0,
+          ...(id
+            ? {
+                media_title: trackList[id - 1].title,
+                media_content_id: 'http://ha.example/api/zvuk/stream.mp3?t=' + id,
+              }
+            : { media_duration: null }),
+        },
+        id ? 'playing' : 'paused',
+      );
+      panel.hass = { ...ha };
+    };
+  });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await p.getByText('Рок', { exact: true }).first().click();
+  await p.getByRole('button', { name: 'Frozen', exact: true }).click();
+  await p.waitForFunction(() => calls.some((c) => c.type === 'zvuk/queue' && c.action === 'start'));
+  const start = await p.evaluate(() => calls.find((c) => c.type === 'zvuk/queue' && c.action === 'start'));
+  assert.equal(start.index, 6);
+  assert.equal(start.track_ids.length, 147);
+  assert.equal(start.track_ids[48], '49');
+  const current = p.locator('sberstack-explorer sberstack-sound-track-row[active]');
+  await p.evaluate(() => showTrack(7));
+  await current.getByText('Frozen').waitFor();
+  await p.evaluate(() => showTrack(0));
+  assert.equal(await current.count(), 1);
+  await p.evaluate(() => showTrack(8));
+  await current.getByText('A Girl Like You').waitFor();
+  assert.equal(await current.count(), 1);
+  await p.getByRole('button', { name: 'Трек 49', exact: true }).click();
+  await p.waitForFunction(() => calls.some((c) => c.type === 'zvuk/queue' && c.index === 48));
+  await p.evaluate(() => {
+    showTrack(50);
+    panel.remove();
+    window.panel = document.createElement('sberstack-panel');
+    panel.hass = ha;
+    panel.route = { path: '/music' };
+    document.body.append(panel);
+  });
+  await p.getByRole('button', { name: /Вернуться к списку · 90-е/ }).click();
+  await current.getByText('Трек 50', { exact: true }).waitFor();
+  assert.equal(await p.evaluate(() => calls.filter((m) => m.action === 'start').length), 2);
+  await p.getByLabel('Сущность').selectOption('media_player.tv');
+  assert.equal(await current.count(), 0);
+});
+
+test('Меню каталога и добавление в свой плейлист не выходят за границы телефона', async (t) => {
+  const p = await boot(t);
+  await p.setViewportSize({ width: 320, height: 580 });
+  await p.evaluate(() => {
+    const fallback = ws;
+    window.ws = async (m) => {
+      if (m.action === 'status') return { connected: true, revision: 'r' };
+      if (m.action === 'playlists')
+        return {
+          playlists: [
+            { id: '18', title: 'Мой длинный плейлист с музыкой для путешествий', owned: true },
+            { id: '3', title: 'Чужой', owned: false },
+          ],
+        };
+      if (m.action === 'membership') return { favorite: false, hidden: false };
+      return fallback(m);
+    };
+  });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  const search = p.getByRole('searchbox');
+  await search.fill('AC/DC');
+  await search.press('Enter');
+  await p.getByRole('button', { name: 'Действия · Back In Black' }).click();
+  const menu = p.locator('sberstack-music-menu').getByRole('dialog');
+  await menu.getByRole('button', { name: 'В плейлист' }).click();
+  const add = menu.getByRole('button', { name: /Добавить в Мой длинный/ });
+  await add.waitFor();
+  assert.equal(await menu.getByText('Чужой').count(), 0);
+  const fits = () =>
+    menu.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth);
+  assert.ok(await fits());
+  await menu.getByRole('button', { name: 'Создать плейлист' }).click();
+  await menu.getByLabel('Название плейлиста').fill('Новая музыка');
+  assert.ok(await fits());
+  await menu.getByRole('button', { name: 'Отмена' }).click();
+  await add.click();
+  await menu.waitFor({ state: 'hidden' });
+  assert.deepEqual(
+    await p.evaluate(() => calls.filter((m) => m.action === 'add').map((m) => [m.content_id, m.track_ids])),
+    [['18', ['42']]],
+  );
+  assert.equal(await search.inputValue(), 'AC/DC');
+});
+
+test('Возврат к воспроизводимому избранному открывает нужную страницу без перезапуска', async (t) => {
+  const p = await boot(t);
+  await p.evaluate(() => {
+    const fallback = ws;
+    window.ws = async (m) => {
+      if (m.action === 'library') {
+        const ids = Array.from({ length: 54 }, (_, i) => String(i + 1));
+        return {
+          connected: true,
+          next_offset: m.offset ? null : 50,
+          playback_ids: ids,
+          tracks: ids.slice(m.offset || 0, (m.offset || 0) + 50).map((id) => ({ id, title: 'Музыка ' + id })),
+        };
+      }
+      if (m.type === 'zvuk/current') return { track_id: '52', index: 51, revision: 'r' };
+      if (m.action === 'status') return { connected: true, revision: 'r' };
+      return fallback(m);
+    };
+  });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  for (const name of ['Библиотека', 'Избранное']) await p.getByRole('tab', { name, exact: true }).click();
+  await p.getByText('Музыка 49', { exact: true }).click();
+  const back = p.getByRole('button', { name: /Вернуться к списку · Избранное/ });
+  await back.waitFor();
+  await p.getByRole('tab', { name: 'Каталог', exact: true }).click();
+  await p.evaluate(() => {
+    entity(
+      'media_player.max',
+      'Алиса',
+      'yandex_station',
+      {
+        supported_features: 4608,
+        media_content_id: 'http://ha.example/api/zvuk/stream.mp3?t=52',
+        media_title: 'Музыка 52',
+        media_duration: 350,
+      },
+      'playing',
+    );
+    panel.hass = { ...ha };
+  });
+  await p.waitForFunction(() => calls.some((c) => c.type === 'zvuk/current'));
+  await back.click();
+  await p.locator('sberstack-sound-account .open[aria-current=true]').getByText('Музыка 52').waitFor();
+  assert.equal(await p.evaluate(() => calls.filter((m) => m.action === 'start').length), 1);
+});
