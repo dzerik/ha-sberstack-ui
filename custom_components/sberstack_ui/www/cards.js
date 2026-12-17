@@ -53,19 +53,23 @@ class StackCard extends LitElement {
     >`;
   }
   content(kind) {
-    if (['player', 'lyrics', 'music', 'speaker'].includes(kind)) {
-      this._module ??= import('./music.js' + q).catch(() => {
-        this.failed = true;
-      });
-      if (this.failed)
-        return html`<sberstack-state kind="error" message="SberStack · Reload"></sberstack-state>`;
-      return html`<sberstack-music-block
-        .kind=${kind}
-        .hass=${this.hass}
-        .config=${this.config}
-      ></sberstack-music-block>`;
-    }
-    return nothing;
+    const music = ['player', 'lyrics', 'music', 'speaker'].includes(kind);
+    this._module ??= import((music ? './music.js' : './home.js') + q).catch(() => {
+      this.failed = true;
+    });
+    if (this.failed)
+      return html`<sberstack-state kind="error" message="SberStack · Reload"></sberstack-state>`;
+    return music
+      ? html`<sberstack-music-block
+          .kind=${kind}
+          .hass=${this.hass}
+          .config=${this.config}
+        ></sberstack-music-block>`
+      : html`<sberstack-home-block
+          .kind=${kind}
+          .hass=${this.hass}
+          .config=${this.config}
+        ></sberstack-home-block>`;
   }
 }
 window.customCards ??= [];
