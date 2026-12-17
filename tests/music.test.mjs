@@ -157,3 +157,24 @@ test('ambiguous speakers never send music, unsupported controls are absent', asy
   assert.equal(await p.getByRole('button', { name: 'Пауза' }).count(), 0);
   assert.deepEqual(await p.evaluate(() => calls.map((x) => x.type)), ['config/entity_registry/get']);
 });
+
+test('volume label stays on a single line at phone width', async (t) => {
+  const p = await music(t);
+  await p.setViewportSize({ width: 320, height: 680 });
+  await p.evaluate(() => {
+    add('player', { entity: speaker });
+  });
+  const range = p.getByRole('slider', { name: /Громкость/ });
+  await range.waitFor();
+  const lines = await range.evaluate((input) => {
+    const r = document.createRange();
+    r.selectNodeContents(
+      [...input.parentElement.childNodes].find(
+        (n) => n.nodeType === Node.TEXT_NODE && n.textContent.includes('Громкость'),
+      ),
+    );
+    return r.getClientRects().length;
+  });
+  assert.equal(lines, 1);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});

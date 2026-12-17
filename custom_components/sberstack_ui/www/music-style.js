@@ -183,6 +183,7 @@ export const styles = css`
     margin-top: 12px;
   }
   .volume {
+    white-space: nowrap;
     font-size: 13px;
     gap: 10px;
     display: flex;
