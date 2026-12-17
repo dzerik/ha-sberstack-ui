@@ -35,6 +35,7 @@ define(
     static properties = {
       hass: { attribute: false },
       page: { attribute: false },
+      output: { attribute: false },
       modules: { attribute: false },
       config: { state: true },
       stage: { state: true },
@@ -108,6 +109,8 @@ define(
         this.context = context;
         this.choose(this.options()[0], keep);
       }
+      if (this.page === 'music' && this.config?.entity && !this.hass.states?.[this.config.entity])
+        this.editTarget('');
       if (this.config && !this.writing && this.stage === 'choose' && issue(this.hass, this.kind, this.config))
         this.cancel();
     }
@@ -123,6 +126,7 @@ define(
         if (this.config?.entity) next.entity = this.config.entity;
         else delete next.entity;
       }
+      if (this.page === 'music' && !keep && this.output) next.entity = this.output;
       this.kind = kind;
       if (sections[kind]) {
         this.cancel();
@@ -134,6 +138,7 @@ define(
       this.edit(validate(kind, next));
     }
     editTarget(entity) {
+      this.dispatchEvent(new CustomEvent('sberstack-output', { detail: entity }));
       const next = { ...this.config };
       if (entity) next.entity = entity;
       else delete next.entity;
@@ -402,21 +407,21 @@ define(
           .current=${this.kind}
           .disabled=${this.loading}
           @sberstack-tab=${(e) => {
-          if (e.target === e.currentTarget) this.choose(e.detail.id);
-        }}
+            if (e.target === e.currentTarget) this.choose(e.detail.id);
+          }}
         >
           <div slot=${this.kind}>
             ${
-            !this.card
-              ? view
-              : html`<div class="grid">
-                  <div class="box">${view}</div>
-                  <div class="tools">
-                    ${this.editor}
-                    ${h.user.is_admin && !this.stage ? html`<button class="primary" ?disabled=${!!issue(h, this.kind, this.config)} @click=${this.open}>${this.t('Добавить на дашборд', 'Add to dashboard')}</button>` : nothing}
-                  </div>
-                </div>`
-          }
+              !this.card
+                ? view
+                : html`<div class="grid">
+                    <div class="box">${view}</div>
+                    <div class="tools">
+                      ${this.editor}
+                      ${h.user.is_admin && !this.stage ? html`<button class="primary" ?disabled=${!!issue(h, this.kind, this.config)} @click=${this.open}>${this.t('Добавить на дашборд', 'Add to dashboard')}</button>` : nothing}
+                    </div>
+                  </div>`
+            }
             ${h.user.is_admin && this.stage ? this.destination() : nothing}
           </div></sberstack-tabs
         >`;

@@ -132,3 +132,39 @@ test('unbound dashboard player never guesses an output or carries one across use
   assert.equal(await pick.inputValue(), '');
   assert.deepEqual(await p.evaluate(() => calls), []);
 });
+
+test('device list and compact player follow the chosen output, navigation sends no commands', async (t) => {
+  const p = await boot(t, { sboom_ha: true, zvuk: true });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  const navigate = (path) =>
+    p.evaluate((path) => {
+      panel.route = { path };
+    }, path);
+  await navigate('/devices');
+  await p.getByRole('heading', { name: 'Устройства', exact: true }).waitFor();
+  await p.locator('sberstack-player sberstack-music-block').waitFor();
+  await p.getByRole('button', { name: 'TV', exact: true }).click();
+  await navigate('/music');
+  assert.equal(await p.getByLabel('Сущность').inputValue(), 'media_player.tv');
+  assert.deepEqual(await p.evaluate(() => calls), []);
+  await p.evaluate(() => {
+    panel.hass = { ...ha, user: { id: 'guest', is_admin: false } };
+  });
+  assert.equal(await p.getByLabel('Сущность').inputValue(), '');
+});
+test('catalogue and native queue reject actions after an output changes', async (t) => {
+  const p = await boot(t, { sboom_ha: true, zvuk: true });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await p.getByRole('tab', { name: 'Поиск', exact: true }).click();
+  await p.evaluate(() => {
+    window.ws = () => new Promise((r) => (window.resolveLink = r));
+  });
+  const field = p.getByRole('searchbox');
+  await field.fill('https://zvuk.com/track/42');
+  await field.press('Enter');
+  await p.waitForFunction(() => window.resolveLink);
+  await p.getByLabel('Сущность').selectOption('media_player.pair');
+  await p.evaluate(() => window.resolveLink({ id: '42', type: 'track' }));
+  await p.getByRole('tab', { name: 'Плеер' }).click();
+  assert.deepEqual(await p.evaluate(() => calls.map((x) => x.type)), ['zvuk/music']);
+});
