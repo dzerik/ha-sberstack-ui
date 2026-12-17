@@ -1,7 +1,7 @@
 const q = new URL(import.meta.url).search;
 const { html, css, base, controls, define, LitElement, nothing } = await import('./ui.js' + q);
 const { routeParts } = await import('./model.js' + q);
-const { tr } = await import('./card-config.js' + q);
+const { tr, sectionName } = await import('./card-config.js' + q);
 const providers = {
   home: ['house', 'sberstack-house'],
   bridge: ['gate', 'sberstack-gate'],
@@ -52,7 +52,7 @@ define(
         )
         .map((id) => ({
           id,
-          label: id === 'home' ? tr(this.hass, 'Дом', 'Home') : tr(this.hass, 'Мост', 'Bridge'),
+          label: sectionName(this.hass, id),
         }));
       const current = this.chosen ?? parts[1];
       this.source = checks

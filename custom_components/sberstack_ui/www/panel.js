@@ -3,7 +3,7 @@ const { outputMemory, rememberOutput } = await import('./outputs.js' + q);
 const { html, css, base, controls, define, LitElement, icon, brand, nothing } = await import('./ui.js' + q);
 const { sections, selectPage, modulesFor, inspectModules, routeParts } = await import('./model.js' + q);
 await Promise.all([import('./blocks.js' + q), import('./workspace.js' + q)]);
-const { playbackFor } = await import('./card-config.js' + q);
+const { playbackFor, sectionNames } = await import('./card-config.js' + q);
 const texts = {
   ru: {
     tracks: 'Колонки и музыкальные сервисы',
@@ -12,8 +12,7 @@ const texts = {
     settings: 'Управление интеграциями',
     overview: 'Обзор',
     music: 'Музыка',
-    home: 'Дом',
-    bridge: 'Мост',
+    ...sectionNames.ru,
     diagnostics: 'Диагностика',
     checks: 'Проверки, события и состояние подключений',
     pending: 'Проверяем доступные функции…',
@@ -34,8 +33,7 @@ const texts = {
     settings: 'Integration settings',
     overview: 'Overview',
     music: 'Music',
-    home: 'Home',
-    bridge: 'Bridge',
+    ...sectionNames.en,
     diagnostics: 'Diagnostics',
     checks: 'Checks, events and connection status',
     pending: 'Checking available features…',
@@ -50,6 +48,7 @@ const texts = {
     zvuk: 'Zvuk available',
   },
 };
+const searchTerms = { home: 'дом sberhome', bridge: 'мост mqtt-sbergate' };
 const details = {
   music: 'tracks',
   home: 'import',
@@ -431,7 +430,11 @@ define(
     _overview({ t, items, admin }) {
       const matches = items
         .slice(1)
-        .filter((item) => item.label.toLowerCase().includes((this.query ?? '').trim().toLowerCase()));
+        .filter((item) =>
+          (item.label.toLowerCase() + ' ' + (searchTerms[item.id] ?? '')).includes(
+            (this.query ?? '').trim().toLowerCase(),
+          ),
+        );
       return html` ${
           items.length > 1
             ? html`<sberstack-search

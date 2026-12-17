@@ -155,7 +155,7 @@ export const translations = {
     'panel.sync_failed': 'Не удалось отправить: {reason}',
     'panel.refresh_failed': 'Не удалось обновить список после добавления: {reason}',
     'panel.link_failed': 'Не удалось связать: {reason}',
-    'panel.sections': 'Разделы моста Sber MQTT',
+    'panel.sections': 'Разделы MQTT Bridge',
     'panel.conflict_same_account':
       'В тот же аккаунт Сбера устройства выгружает ещё один мост: {integrations}. Каждый заменяет список устройств другого, поэтому устройства то появляются, то исчезают в приложении Сбера. Оставьте только один.',
     'panel.conflict_other_account':
@@ -805,7 +805,7 @@ export const translations = {
     'panel.sync_failed': 'Sync failed: {reason}',
     'panel.refresh_failed': 'Refresh after add failed: {reason}',
     'panel.link_failed': 'Link failed: {reason}',
-    'panel.sections': 'Sber MQTT Bridge sections',
+    'panel.sections': 'MQTT Bridge sections',
     'panel.conflict_same_account':
       'Another Sber bridge exports devices to the same Sber account: {integrations}. Each one replaces the device list of the other, so devices appear and disappear in the Sber app. Keep only one of them.',
     'panel.conflict_other_account':

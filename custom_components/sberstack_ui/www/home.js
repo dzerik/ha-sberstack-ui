@@ -1,6 +1,6 @@
 const q = new URL(import.meta.url).search;
 const { html, css, base, controls, define, LitElement, nothing, icon, brand } = await import('./ui.js' + q);
-const { tr, issue } = await import('./card-config.js' + q);
+const { tr, issue, sectionName } = await import('./card-config.js' + q);
 const { sections, modulesFor } = await import('./model.js' + q);
 
 define(
@@ -134,8 +134,8 @@ define(
       const ids = sections({ admin: this.hass.user?.is_admin, modules: modulesFor(this.hass) }).slice(1);
       const labels = {
         music: this.t('Музыка', 'Music'),
-        home: this.t('Дом', 'Home'),
-        bridge: this.t('Мост', 'Bridge'),
+        home: sectionName(this.hass, 'home'),
+        bridge: sectionName(this.hass, 'bridge'),
         diagnostics: this.t('Диагностика', 'Diagnostics'),
       };
       return ids.length

@@ -148,5 +148,5 @@ test('a background update cannot override the last explicitly opened page', asyn
     await background.updateComplete;
     await mount('/');
   });
-  assert.equal(await page.locator('sberstack-panel').last().getByRole('heading').innerText(), 'Дом');
+  assert.equal(await page.locator('sberstack-panel').last().getByRole('heading').innerText(), 'Салют');
 });

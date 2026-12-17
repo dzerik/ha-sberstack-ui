@@ -105,7 +105,7 @@ export const groups = [
     'frame',
     'Разделы панели',
     'sberstack-panel',
-    'Один маршрут SberStack. Музыка объединяет SBoom и Zvuk. Для «Дома» и «Моста» нужны свои права и доступные функции.',
+    'Один маршрут SberStack. Музыка объединяет SBoom и Zvuk. Для «Салюта» и MQTT Bridge нужны свои права и доступные функции.',
     'sboom-panel sberhome-panel sberstack-house sber-mqtt-panel sberstack-gate sberstack-gate-view sberstack-panel sberstack-workspace',
   ),
   group(

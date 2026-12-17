@@ -199,7 +199,7 @@
           <h2>Подключения</h2>
           <code>sberstack-connection</code>
         </div>
-        <sberstack-connection label="Дом" status="Подключён" online></sberstack-connection>
+        <sberstack-connection label="Салют" status="Подключён" online></sberstack-connection>
         <sberstack-connection
           label="MQTT"
           status="Нет связи"
@@ -208,7 +208,7 @@
         <p>Проверка подтверждения и уведомления на демонстрационных данных.</p>
         <sberstack-confirm
           label="Проверить подключение"
-          target="Мост"
+          target="MQTT Bridge"
           message="Показать пример результата проверки?"
         ></sberstack-confirm>
         <sberstack-toast></sberstack-toast>
@@ -255,8 +255,8 @@
       nav.items = [
         { id: 'overview', label: 'Обзор' },
         { id: 'music', label: 'Музыка' },
-        { id: 'home', label: 'Дом' },
-        { id: 'bridge', label: 'Мост' },
+        { id: 'home', label: 'Салют' },
+        { id: 'bridge', label: 'MQTT Bridge' },
       ];
       nav.addEventListener('click', (event) => {
         const link = event.composedPath().find((node) => node instanceof HTMLAnchorElement);

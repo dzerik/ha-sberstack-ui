@@ -1,3 +1,10 @@
+export const sectionNames = {
+  ru: { home: 'Салют', bridge: 'MQTT Bridge' },
+  en: { home: 'Salute', bridge: 'MQTT Bridge' },
+};
+export function sectionName(hass, id) {
+  return tr(hass, sectionNames.ru[id], sectionNames.en[id]);
+}
 export const kinds = {
   player: ['Плеер', 'Player', 'media_player'],
   lyrics: ['Караоке', 'Lyrics', 'media_player'],
@@ -6,7 +13,7 @@ export const kinds = {
   device: ['Устройство', 'Device', 'entity'],
   room: ['Комната', 'Room', 'area'],
   scenario: ['Сценарий', 'Scenario', 'button'],
-  bridge: ['Мост MQTT', 'MQTT bridge'],
+  bridge: [sectionNames.ru.bridge, sectionNames.en.bridge],
   overview: ['Обзор', 'Overview'],
 };
 export function tr(hass, ru, en) {
