@@ -4,7 +4,7 @@ const { kinds, title, issue, validate } = await import('./card-config.js' + q);
 await import('./card-editor.js' + q);
 
 class StackCard extends LitElement {
-  static properties = { hass: { attribute: false }, config: { state: true } };
+  static properties = { hass: { attribute: false }, config: { state: true }, failed: { state: true } };
   static styles = [
     base,
     css`
@@ -52,7 +52,19 @@ class StackCard extends LitElement {
       </div></ha-card
     >`;
   }
-  content() {
+  content(kind) {
+    if (['player', 'lyrics', 'music', 'speaker'].includes(kind)) {
+      this._module ??= import('./music.js' + q).catch(() => {
+        this.failed = true;
+      });
+      if (this.failed)
+        return html`<sberstack-state kind="error" message="SberStack · Reload"></sberstack-state>`;
+      return html`<sberstack-music-block
+        .kind=${kind}
+        .hass=${this.hass}
+        .config=${this.config}
+      ></sberstack-music-block>`;
+    }
     return nothing;
   }
 }
