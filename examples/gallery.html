@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Галерея · SberStack UI</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --primary-text-color: light-dark(#192e30, #eff8f5);
+        --secondary-text-color: light-dark(#52696a, #acbfbe);
+        --primary-color: light-dark(#006e55, #66dfb8);
+        --card-background-color: light-dark(#fff, #182629);
+        --divider-color: light-dark(#dce5e4, #314547);
+        --error-color: light-dark(#bc3325, #ff998e);
+        --ss-radius: 13px;
+        background: light-dark(#f3f7f6, #101a1d);
+        color: var(--primary-text-color);
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        max-width: 1060px;
+        margin: auto;
+        padding: 28px 30px 60px;
+      }
+      header,
+      strong,
+      button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        justify-content: space-between;
+      }
+      strong {
+        font-size: 19px;
+        letter-spacing: -0.7px;
+      }
+      .logo {
+        padding: 9px;
+        background: #00664e;
+        color: #a6ffcf;
+        border-radius: 13px;
+      }
+      button {
+        border: 1px solid var(--divider-color);
+        padding: 11px 15px;
+        border-radius: 24px;
+        color: inherit;
+        background: var(--card-background-color);
+        cursor: pointer;
+        font: inherit;
+        font-size: 14px;
+      }
+      button:hover {
+        border-color: var(--primary-color);
+      }
+      h1 {
+        font-size: clamp(28px, 5vw, 46px);
+        margin: 38px 0 22px;
+        letter-spacing: -0.045em;
+        line-height: 1.13;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+      section {
+        min-width: 0;
+        background: var(--card-background-color);
+        border: 1px solid var(--divider-color);
+        padding: 24px;
+        border-radius: 22px;
+        box-shadow: 0 6px 16px #11342804;
+      }
+      section:first-child {
+        grid-column: 1/-1;
+      }
+      .heading {
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+      }
+      h2 {
+        margin: 0;
+        font-size: 20px;
+        letter-spacing: -0.03em;
+      }
+      code {
+        font:
+          12px ui-monospace,
+          monospace;
+        color: var(--secondary-text-color);
+      }
+      sberstack-state + sberstack-state {
+        margin-top: 10px;
+      }
+      output {
+        display: block;
+        margin: 10px 0 24px;
+        color: var(--secondary-text-color);
+        font-size: 14px;
+        min-height: 1.5em;
+      }
+      output:last-child {
+        margin-bottom: 0;
+      }
+      @media (max-width: 760px) {
+        body {
+          padding: 18px 14px;
+        }
+        main {
+          grid-template-columns: 1fr;
+          gap: 14px;
+        }
+        section {
+          padding: 18px;
+        }
+        button {
+          padding: 10px;
+        }
+        strong {
+          font-size: 17px;
+          gap: 7px;
+        }
+        h1 {
+          margin-top: 32px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>
+        <svg
+          class="logo"
+          width="40"
+          height="40"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5" /></svg
+        >SberStack UI
+      </strong>
+      <button type="button" aria-label="Сменить тему">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <circle cx="10" cy="10" r="8" />
+          <path d="M10 2a8 8 0 0 1 0 16Z" fill="currentColor" /></svg
+        >Сменить тему
+      </button>
+    </header>
+    <h1>Галерея компонентов</h1>
+    <main>
+      <section>
+        <div class="heading">
+          <h2>Навигация</h2>
+          <code>sberstack-nav</code>
+        </div>
+        <sberstack-nav label="Разделы" current="overview"></sberstack-nav>
+      </section>
+      <section>
+        <div class="heading">
+          <h2>Поиск</h2>
+          <code>sberstack-search</code>
+        </div>
+        <sberstack-search label="Найти трек"></sberstack-search>
+        <output></output>
+        <sberstack-search label="Найти устройство"></sberstack-search>
+        <output></output>
+      </section>
+      <section>
+        <div class="heading">
+          <h2>Состояния</h2>
+          <code>sberstack-state</code>
+        </div>
+        <sberstack-state kind="error" message="Нет связи с колонкой"></sberstack-state>
+        <sberstack-state kind="busy" message="Загружаем плейлист"></sberstack-state>
+        <sberstack-state kind="empty" message="Очередь пуста"></sberstack-state>
+        <sberstack-state kind="info" message="Звук подключён"></sberstack-state>
+      </section>
+    </main>
+    <script type="module">
+      import '../custom_components/sberstack_ui/www/ui.js?v=dev';
+      const nav = document.querySelector('sberstack-nav');
+      nav.items = [
+        { id: 'overview', label: 'Обзор' },
+        { id: 'music', label: 'Музыка' },
+        { id: 'home', label: 'Дом' },
+        { id: 'bridge', label: 'Мост' },
+      ];
+      nav.addEventListener('click', (event) => {
+        const link = event.composedPath().find((node) => node instanceof HTMLAnchorElement);
+        if (!link) return;
+        event.preventDefault();
+        nav.current = link.pathname.split('/').pop();
+      });
+      const data = [
+        ['AC/DC · Highway to Hell', 'Кино · Звезда по имени Солнце', 'Queen · Radio Ga Ga'],
+        ['SberBoom · Гостиная', 'Стереопара · Кухня', 'Станция Макс · Спальня'],
+      ];
+      document.querySelectorAll('sberstack-search').forEach((el, i) => {
+        function filter(value) {
+          const matches = data[i].filter((text) =>
+            text.toLowerCase().includes(value.trim().toLowerCase()),
+          );
+          el.nextElementSibling.textContent = matches.join('  /  ') || 'Ничего не найдено';
+        }
+        el.addEventListener('sberstack-query', (event) => filter(event.detail.value));
+        filter('');
+      });
+      const root = document.documentElement;
+      document.querySelector('button').onclick = () => {
+        const mode =
+          root.style.colorScheme ||
+          (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        root.style.colorScheme = mode === 'dark' ? 'light' : 'dark';
+      };
+    </script>
+  </body>
+</html>
