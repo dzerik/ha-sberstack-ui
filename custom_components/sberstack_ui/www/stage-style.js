@@ -126,19 +126,76 @@ export const style = css`
   .return-source:hover strong {
     text-decoration: underline;
   }
-  .transfer summary {
-    padding: 14px 0;
-    cursor: pointer;
+  .pinned {
+    background: var(--sb-frost);
+    border-radius: var(--ss-radius);
+    padding: 10px 12px;
+    margin-right: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
   }
-  .transfer div {
+  dialog.transfer {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 22px;
+    width: min(440px, calc(100vw - 24px));
+    max-height: min(80dvh, 640px);
+    overflow: auto;
+    color: var(--_text);
+    background: var(--_surface);
+    border: 0;
+    border-radius: var(--ss-radius);
+    box-shadow: 0 12px 48px #07131940;
+    font: 15px/1.45 var(--sb-disp);
+  }
+  .transfer::backdrop {
+    background: #07131988;
+  }
+  .transfer h2 {
+    margin: 0;
+    font: 600 19px/1.25 var(--sb-disp);
+  }
+  .transfer p {
+    color: var(--_secondary);
+    margin: 14px 0;
+  }
+  .transfer strong {
+    color: var(--_text);
+    font-variant-numeric: tabular-nums;
+  }
+  .transfer label {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 8px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--_line);
+    min-height: 48px;
+  }
+  .transfer input[type='radio'] {
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    accent-color: var(--_accent);
+    height: 18px;
+    width: 18px;
+    flex: none;
+  }
+  .transfer label:has(input:checked) {
+    color: var(--_accent);
+    background: var(--_tint);
+  }
+  .transfer footer {
+    display: flex;
     gap: 10px;
+    justify-content: flex-end;
     flex-wrap: wrap;
-    padding: 8px 0;
-    border-top: 1px solid var(--_line);
-    overflow-wrap: anywhere;
+  }
+  .transfer footer button {
+    min-height: 44px;
   }
   .picker optgroup,
   .picker option {
@@ -169,6 +226,25 @@ export const style = css`
     min-height: 44px;
     font-size: 12px;
   }
+  .bar .send {
+    width: auto;
+    padding: 0 12px;
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  @container (width < 560px) {
+    .bar .provider {
+      display: none;
+    }
+  }
+  @container (width < 385px) {
+    .bar .send span {
+      display: none;
+    }
+  }
   .bar .cards span {
     display: none;
   }
@@ -180,10 +256,7 @@ export const style = css`
   .picker select:hover {
     box-shadow: inset 0 0 0 1px #ffffff90;
   }
-  @container (width<520px) {
-    .bar .provider {
-      display: none;
-    }
+  @container (width<560px) {
     .picker {
       max-width: 100%;
     }

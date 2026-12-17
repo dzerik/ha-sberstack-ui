@@ -1,5 +1,7 @@
 const q = new URL(import.meta.url).search;
-const { html, css, base, controls, define, LitElement, nothing, icon } = await import('./ui.js' + q);
+const { html, css, base, controls, define, LitElement, nothing, icon, formatPosition } = await import(
+  './ui.js' + q
+);
 const { tr, choices, outputs, outputGroups, playbackFor, availablePlayer } = await import(
   './card-config.js' + q
 );
@@ -76,6 +78,8 @@ define(
       origin: { state: true },
       resume: { state: true },
       moving: { state: true },
+      transferKey: { state: true },
+      recipient: { state: true },
       section: { state: true },
       broken: { state: true },
       snapshot: { state: true },
@@ -150,7 +154,8 @@ define(
     }
     release() {
       this.owner = null;
-      this.moving = null;
+      this.moving = this.transferKey = null;
+      clearInterval(this.positionTimer);
       clearTimeout(this.retry);
       this.retry = null;
       const unsub = this.unsubscribe;
@@ -252,6 +257,7 @@ define(
         this.origin = sources(this.hass, this.entity)[0];
         this.resume = null;
       }
+      if (this.transferKey && this.transferKey !== this.stream) this.transferKey = null;
       if (!this.available.includes(this.section)) this.section = 'catalog';
       if (this.owner?.key !== this.key || this.owner?.connection !== this.hass?.connection) this.init();
       const add = (key) => {
@@ -273,7 +279,11 @@ define(
     choose(entity) {
       if (!this.disabled) this.dispatchEvent(new CustomEvent('output-changed', { detail: entity }));
     }
-    updated() {
+    updated(changed) {
+      if (changed.has('transferKey')) {
+        clearInterval(this.positionTimer);
+        if (this.transferKey) this.positionTimer = setInterval(() => this.requestUpdate(), 1000);
+      }
       const picker = this.renderRoot.querySelector('.picker select');
       if (picker && picker.value !== (this.entity || '')) picker.value = this.entity || '';
     }
@@ -315,17 +325,26 @@ define(
           ? outputs(h, this.providers)
           : choices(h, 'player').filter(([id]) => availablePlayer(h, id));
       return html`<div class="bar" slot="output">
-        <label class="picker"
-          >${icon('devices')}<select
-            ?disabled=${this.disabled}
-            @change=${(e) => this.choose(e.target.value)}
-            aria-label=${this.full ? this.t('Сущность', 'Entity') : this.t('Куда воспроизводить', 'Play on')}
-            title=${this.t('Куда воспроизводить', 'Play on')}
-          >
-            <option value="" ?selected=${!this.entity}>${this.t('Выберите плеер', 'Choose player')}</option>
-            ${this.outputOptions(opts)}</select
-          >${icon('arrow')}</label
-        >
+        ${
+          !this.full && !this.selectable
+            ? html`<strong class="pinned"
+                >${h.states[this.entity]?.attributes.friendly_name || this.entity}</strong
+              >`
+            : html`<label class="picker"
+                >${icon('devices')}<select
+                  ?disabled=${this.disabled}
+                  @change=${(e) => this.choose(e.target.value)}
+                  aria-label=${this.full ? this.t('Сущность', 'Entity') : this.t('Куда воспроизводить', 'Play on')}
+                  title=${this.t('Куда воспроизводить', 'Play on')}
+                >
+                  <option value="" ?selected=${!this.entity}>
+                    ${this.t('Выберите плеер', 'Choose player')}
+                  </option>
+                  ${this.outputOptions(opts)}</select
+                >${icon('arrow')}</label
+              >`
+        }
+        ${this.stream || this.moving ? html`<button class="switch send" aria-label=${this.t('Передать', 'Transfer')} title=${this.t('Передать с текущей позиции', 'Transfer from current position')} ?disabled=${this.disabled || !!this.moving} @click=${this.openTransfer}>${icon(this.moving ? 'busy' : 'transfer')}<span>${this.moving ? this.t('Передаю…', 'Moving…') : this.t('Передать', 'Transfer')}</span></button>` : nothing}
         ${this.providers.zvuk ? html`<span class="provider" role="status"><i></i>${this.t('Zvuk доступен', 'Zvuk available')}</span>` : nothing}
         ${this.full && this.providers.zvuk && !this.native && this.entity && this.section === 'catalog' ? html`<button class="switch" aria-label="Перекодировать в MP3" aria-pressed=${String(!!this.transcode)} title="Перекодировать в MP3 через FFmpeg" @click=${() => (this.transcode = !this.transcode)}>MP3</button>` : nothing}
         ${this.full && h.user.is_admin ? html`<button class="cards" title=${this.t('Карточки', 'Cards')} aria-label=${this.t('Карточки', 'Cards')} @click=${() => this.dispatchEvent(new CustomEvent('configure-card'))}>${icon('cards')}<span>${this.t('Карточки', 'Cards')}</span></button>` : nothing}
@@ -333,14 +352,16 @@ define(
     }
     get stream() {
       const current = this.hass.states?.[this.entity];
-      if (
-        !this.full ||
-        !playbackFor(this.hass, this.entity, this.providers).stream ||
-        current.state !== 'playing' ||
-        !(current.attributes.supported_features & 1024)
-      )
+      if (!this.providers.zvuk || current?.state !== 'playing') return null;
+      const a = current.attributes,
+        cap = playbackFor(this.hass, this.entity, this.providers);
+      if (!cap.playable || !(a.supported_features & (4096 | 1)) || (a.stereo_pair_active && !cap.pair))
         return null;
-      const media = current.attributes.media_content_id;
+      const media = a.media_content_id;
+      if (cap.local)
+        return a.provider === 'zvuk' && (!a.media_source || a.media_source === 'MUSIC') && /^\d+$/.test(media)
+          ? String(media)
+          : null;
       if (typeof media !== 'string') return null;
       try {
         return new URL(media, location.href).pathname === '/api/zvuk/stream.mp3' ? media : null;
@@ -351,46 +372,83 @@ define(
     destinations() {
       const h = this.hass,
         device = h.entities?.[this.entity]?.device_id;
-      return outputs(h, this.providers).filter(
-        ([id]) =>
+      return outputs(h, this.providers).filter(([id]) => {
+        const { state, attributes: a } = h.states[id],
+          entry = h.entities[id];
+        return (
           id !== this.entity &&
-          playbackFor(h, id, this.providers).stream &&
-          (!device || h.entities[id].device_id !== device) &&
-          !['playing', 'buffering'].includes(h.states[id].state),
-      );
+          (!device || entry.device_id !== device) &&
+          !(
+            entry.platform === 'music_assistant' &&
+            h.devices?.[entry.device_id]?.identifiers?.some(
+              ([domain, ref]) =>
+                domain === 'music_assistant' && ref.startsWith('media_player.') && h.entities[ref],
+            )
+          ) &&
+          ['idle', 'off', 'standby', 'paused'].includes(state) &&
+          (!a.stereo_pair_active || a.pair_id) &&
+          !a.stereo_playback_blocked &&
+          (!!(a.supported_features & 2) || ['cast', 'yandex_station'].includes(entry.platform))
+        );
+      });
+    }
+    async openTransfer() {
+      this.transferKey = this.stream;
+      this.recipient = null;
+      await this.updateComplete;
+      this.renderRoot.querySelector('dialog.transfer')?.showModal();
     }
     async transfer(destination, stream) {
       const owner = this.owner,
         player = this.entity,
-        h = this.hass;
+        h = this.hass,
+        origin = this.origin;
       const valid = () =>
         this.isConnected &&
         this.owner === owner &&
         this.stream === stream &&
         this.destinations().some(([id]) => id === destination);
       if (this.disabled || this.moving || !stream || !valid()) return;
+      this.renderRoot.querySelector('dialog.transfer')?.close();
       this.moving = destination;
       try {
-        const status = await h.callWS({ type: 'zvuk/queue', action: 'status', player });
-        if (!valid()) return;
-        if (!status.revision) throw Error('missing');
-        await h.callWS({
-          type: 'zvuk/queue',
-          action: 'transfer',
-          player,
-          destination,
-          revision: status.revision,
-        });
-        if (this.isConnected && this.owner === owner) {
-          if (this.origin) recordSource(this, this.origin, destination);
-          this.choose(destination);
+        const command = { type: 'zvuk/queue', action: 'transfer', player, destination };
+        if (this.native) command.track_id = stream;
+        else {
+          const status = await h.callWS({ type: 'zvuk/queue', action: 'status', player });
+          if (!valid()) return;
+          if (status.revision) command.revision = status.revision;
+          else {
+            const current = await h.callWS({ type: 'zvuk/current', player });
+            if (!valid()) return;
+            if (!current?.track_id) throw Error('missing');
+            command.track_id = current.track_id;
+          }
         }
-      } catch {
+        await h.callWS(command);
+        if (this.isConnected && this.owner === owner) {
+          if (origin) recordSource(this, origin, destination);
+          if (this.full || this.selectable) this.choose(destination);
+          this.notify({
+            type: 'success',
+            message:
+              this.t('Воспроизведение передано на ', 'Playback moved to ') +
+              (h.states[destination].attributes.friendly_name || destination),
+          });
+        }
+      } catch (error) {
         if (this.isConnected && this.owner === owner)
           this.notify({
             type: 'error',
             message: this.t(
-              'Перенос не подтверждён. Проверьте оба плеера.',
+              {
+                transfer_busy: 'Приёмник уже занят. Выберите другой плеер.',
+                transfer_unsupported: 'Передача с текущей позиции недоступна на этом устройстве.',
+                transfer_unconfirmed:
+                  'Приёмник не подтвердил трек или позицию. Исходный плеер не останавливали.',
+                queue_changed: 'Трек изменился. Откройте список ещё раз.',
+                not_connected: 'Для внешнего плеера подключите профиль Zvuk.',
+              }[error?.code] || 'Перенос не подтверждён. Проверьте оба плеера.',
               'Transfer unconfirmed. Check both players.',
             ),
           });
@@ -399,29 +457,66 @@ define(
       }
     }
     transferMenu() {
-      const stream = this.stream;
-      if (!stream) return nothing;
-      const destinations = this.destinations();
-      if (!destinations.length) return nothing;
-      const source = this.hass.states[this.entity].attributes.friendly_name || this.entity;
-      return html`<details class="transfer">
-        <summary>${this.t('Перенести воспроизведение', 'Transfer playback')}</summary>
-        ${destinations.map(
-          ([id, name]) =>
-            html`<div>
-              <span>${name}</span>
-              <sberstack-confirm
-                .hass=${this.hass}
-                .label=${this.t('Перенести сюда', 'Move here')}
-                .target=${name + ' · ' + id}
-                .requestKey=${stream}
-                .disabled=${!!this.moving || this.disabled}
-                .message=${this.t('После подтверждения запуска новый плеер заменит текущий выход', 'After playback starts, the new player will replace') + ' «' + source + '». ' + this.t('Без перемотки трек начнётся сначала.', 'Without seek, the track starts over.')}
-                @sberstack-confirm=${() => this.transfer(id, stream)}
-              ></sberstack-confirm>
-            </div>`,
-        )}
-      </details>`;
+      const stream = this.transferKey;
+      if (!stream || stream !== this.stream) return nothing;
+      const a = this.hass.states[this.entity].attributes;
+      const position =
+        Number.isFinite(a.media_position) && a.media_position >= 0
+          ? (this.renderRoot.querySelector('sberstack-deck')?.shownPosition ?? a.media_position)
+          : null;
+      const options = position == null ? [] : this.destinations();
+      const chosen = options.find(([id]) => id === this.recipient);
+      return html`<dialog
+        class="transfer"
+        aria-labelledby="move-title"
+        @close=${() => (this.transferKey = null)}
+      >
+        <h2 id="move-title">${this.t('Передать воспроизведение', 'Transfer playback')}</h2>
+        <p>
+          ${[a.media_artist, a.media_title].filter(Boolean).join(' · ') || this.t('Текущий трек', 'Current track')}<br />
+          <strong
+            >${a.friendly_name || this.entity}
+            ${position == null ? '' : '· ' + formatPosition(position)}</strong
+          >
+        </p>
+        ${
+          options.length
+            ? html`<div role="radiogroup" aria-label=${this.t('Куда передать', 'Destination')}>
+                  ${options.map(
+                    ([id, name]) =>
+                      html`<label>
+                        <input
+                          type="radio"
+                          name="receiver"
+                          .checked=${id === chosen?.[0]}
+                          @change=${() => (this.recipient = id)}
+                        />
+                        <span>${name}</span></label
+                      >`,
+                  )}
+                </div>
+                <p>
+                  ${this.t('Текущий плеер остановится, когда новый подтвердит трек и позицию.', 'The current player stops once the receiver confirms the track and position.')}
+                </p>`
+            : html`<p>
+                ${position == null ? this.t('Плеер не сообщает позицию трека.', 'Position unavailable.') : this.t('Нет свободных плееров с поддержкой перемотки.', 'No idle players with seek support.')}
+              </p>`
+        }
+        <footer>
+          <button @click=${(e) => e.target.closest('dialog').close()}>${this.t('Отмена', 'Cancel')}</button>
+          ${
+            options.length
+              ? html`<button
+                  class="primary"
+                  ?disabled=${!chosen || this.disabled || !!this.moving}
+                  @click=${() => this.transfer(chosen[0], stream)}
+                >
+                  ${this.t('Подтвердить', 'Confirm')}
+                </button>`
+              : nothing
+          }
+        </footer>
+      </dialog>`;
     }
     async returnTo(source) {
       if (!source || !this.available.includes(source.section)) return;
@@ -456,7 +551,7 @@ define(
         .address=${this.address}
         .modules=${this.providers}
         .compact=${this.compact}
-        >${this.full || this.selectable ? this.picker() : nothing}</sberstack-deck
+        >${this.full || this.selectable || this.stream || this.moving ? this.picker() : nothing}</sberstack-deck
       >`;
     }
     catalogue() {
@@ -531,7 +626,7 @@ define(
                 }}
               >
                 <div slot=${this.section} class="surface">
-                  <section class="left">${this.deck()}${this.sourceLink()}${this.transferMenu()}</section>
+                  <section class="left">${this.deck()}${this.sourceLink()}</section>
                   <section class="right">
                     <div ?hidden=${this.section !== 'catalog'}>${this.catalogue()}</div>
                     ${this.detail()}
@@ -542,6 +637,7 @@ define(
               ? this.catalogue()
               : this.deck()
         }
+        ${this.transferMenu()}
         <sberstack-toast></sberstack-toast>
       </div>`;
     }

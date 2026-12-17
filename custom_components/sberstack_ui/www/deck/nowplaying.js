@@ -1,5 +1,5 @@
 const q = new URL(import.meta.url).search;
-const { LitElement, css, html, nothing, define } = await import('../ui.js' + q);
+const { LitElement, css, html, nothing, define, formatPosition } = await import('../ui.js' + q);
 const { tr } = await import('../card-config.js' + q);
 
 class DeckNowPlaying extends LitElement {
@@ -40,7 +40,7 @@ class DeckNowPlaying extends LitElement {
   }
 
   // Позиция: при drag — «под пальцем»; иначе база + прошедшее (пока играет).
-  get _shownPos() {
+  get shownPosition() {
     if (this._dragging) return this._dragValue;
     let pos = this._basePos;
     if (this._playing) pos += (Date.now() - this._baseWall) / 1000;
@@ -64,15 +64,6 @@ class DeckNowPlaying extends LitElement {
     const src = track?.station_name || '';
     if (!src || src === track?.album || src === track?.title) return '';
     return src;
-  }
-
-  _fmt(sec) {
-    const s = Math.max(0, Math.floor(Number(sec) || 0));
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    const r = s % 60;
-    const pad = (n) => String(n).padStart(2, '0');
-    return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${m}:${pad(r)}`;
   }
 
   // Якорь позиции + локальный тикер
@@ -188,8 +179,8 @@ class DeckNowPlaying extends LitElement {
     if (!this._canSeek) return;
     const step = e.shiftKey ? 30 : 5;
     let value = null;
-    if (e.key === 'ArrowRight') value = Math.min(this._duration, this._shownPos + step);
-    else if (e.key === 'ArrowLeft') value = Math.max(0, this._shownPos - step);
+    if (e.key === 'ArrowRight') value = Math.min(this._duration, this.shownPosition + step);
+    else if (e.key === 'ArrowLeft') value = Math.max(0, this.shownPosition - step);
     else if (e.key === 'Home') value = 0;
     else if (e.key === 'End') value = this._duration;
     if (value === null) return;
@@ -353,7 +344,7 @@ class DeckNowPlaying extends LitElement {
     const subline = this._artistLine(track);
     const source = this._sourceLabel(track);
     const dur = this._duration;
-    const pos = this._shownPos;
+    const pos = this.shownPosition;
     const pct = dur ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
 
     return html`
@@ -389,7 +380,7 @@ class DeckNowPlaying extends LitElement {
             aria-valuemin="0"
             aria-valuemax=${dur || Math.ceil(pos)}
             aria-valuenow=${Math.round(pos)}
-            aria-valuetext=${dur ? `${this._fmt(pos)} ${tr(this.hass, 'из', 'of')} ${this._fmt(dur)}` : this._fmt(pos)}
+            aria-valuetext=${dur ? `${formatPosition(pos)} ${tr(this.hass, 'из', 'of')} ${formatPosition(dur)}` : formatPosition(pos)}
             aria-disabled=${this._canSeek ? 'false' : 'true'}
             @pointerdown=${this._onPointerDown}
             @pointermove=${this._onPointerMove}
@@ -403,8 +394,8 @@ class DeckNowPlaying extends LitElement {
             </div>
           </div>
           <div class="times">
-            <span>${this._fmt(pos)}</span>
-            <span>${dur ? this._fmt(dur) : 'live'}</span>
+            <span>${formatPosition(pos)}</span>
+            <span>${dur ? formatPosition(dur) : 'live'}</span>
           </div>
         </div>
       </div>

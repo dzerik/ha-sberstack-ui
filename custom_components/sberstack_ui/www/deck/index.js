@@ -166,6 +166,10 @@ class Deck extends LitElement {
     }
   }
 
+  get shownPosition() {
+    return this.renderRoot.querySelector('sberstack-deck-nowplaying')?.shownPosition;
+  }
+
   render() {
     const p = this._player;
     const cover = !this._broken && p?.cover;

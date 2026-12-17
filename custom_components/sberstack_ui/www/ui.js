@@ -6,7 +6,17 @@ export function define(tag, ctor) {
   if (!customElements.get(tag)) customElements.define(tag, ctor);
 }
 
+export function formatPosition(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${m}:${pad(r)}`;
+}
+
 const paths = {
+  transfer: 'M3 4h11v5M14 15v5H3 M3 20V4 M8 12h13m-4-4 4 4-4 4',
   stack: 'M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5',
   overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   music: 'M9 17V6l12-3v11M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0Zm12-3a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0Z',
@@ -379,7 +389,8 @@ define(
       this.edges();
       const bar = this.renderRoot.querySelector('[aria-orientation=horizontal]');
       const tab = bar?.querySelector('[aria-selected=true]');
-      if (!tab || (this.lastTab === tab && this.lastId === tab.id && this.lastWidth === bar.clientWidth)) return;
+      if (!tab || (this.lastTab === tab && this.lastId === tab.id && this.lastWidth === bar.clientWidth))
+        return;
       this.lastWidth = bar.clientWidth;
       this.lastTab = tab;
       this.lastId = tab.id;

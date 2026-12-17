@@ -270,23 +270,28 @@ test('only a verified device link combines native and SberCast routes, not a nam
 test('only an active Zvuk stream can move to another streaming device, after confirmation', async (t) => {
   const p = await boot(t, { sboom_ha: true, zvuk: true });
   await p.getByLabel('Сущность').selectOption('media_player.max');
-  const move = p.getByRole('button', { name: 'Перенести сюда' });
+  const move = p.getByRole('radio', { name: 'TV' });
   assert.equal(await move.count(), 0);
   await p.evaluate(() => {
     entity(
       'media_player.max',
       'Алиса',
       'yandex_station',
-      { supported_features: 1024 | 512, media_content_id: 'http://ha.test/api/zvuk/stream.mp3?demo=1' },
+      {
+        supported_features: 4096 | 512,
+        media_position: 17,
+        media_content_id: 'http://ha.test/api/zvuk/stream.mp3?demo=1',
+      },
       'playing',
     );
     panel.hass = { ...ha };
   });
-  await p.getByText('Перенести воспроизведение', { exact: true }).click({ timeout: 1800 });
+  await p.getByRole('button', { name: 'Передать', exact: true }).click({ timeout: 1800 });
   assert.equal(await move.count(), 1);
   await move.click();
   await p.getByRole('button', { name: 'Отмена' }).click();
   assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.type === 'zvuk/queue')), []);
+  await p.getByRole('button', { name: 'Передать', exact: true }).click();
   await move.click();
   await p.getByRole('button', { name: 'Подтвердить' }).click();
   await p.waitForFunction(() => panel.output === 'media_player.tv', {}, { timeout: 2000 });
@@ -311,7 +316,11 @@ test('transfer is cancelled when the current player changes before status return
       'media_player.max',
       'Алиса',
       'yandex_station',
-      { supported_features: 1536, media_content_id: 'http://ha.test/api/zvuk/stream.mp3?demo=1' },
+      {
+        supported_features: 4096 | 512,
+        media_position: 17,
+        media_content_id: 'http://ha.test/api/zvuk/stream.mp3?demo=1',
+      },
       'playing',
     );
     const original = ws;
@@ -319,8 +328,8 @@ test('transfer is cancelled when the current player changes before status return
       m.action === 'status' ? new Promise((resolve) => (window.finishStatus = resolve)) : original(m);
     panel.hass = { ...ha };
   });
-  await p.getByText('Перенести воспроизведение', { exact: true }).click();
-  await p.getByRole('button', { name: 'Перенести сюда' }).click();
+  await p.getByRole('button', { name: 'Передать', exact: true }).click();
+  await p.getByRole('radio', { name: 'TV' }).click();
   await p.getByRole('button', { name: 'Подтвердить' }).click();
   await p.getByLabel('Сущность').selectOption('media_player.tv');
   await p.evaluate(() => finishStatus({ revision: 'old' }));

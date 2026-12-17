@@ -288,3 +288,60 @@ test('confirmed pair and both device views use one shared EQ but individual Blue
   await bt.first().locator('summary').click();
   await p.waitForFunction(() => calls.some((c) => c.action === 'status' && c.entry_id === 'e0'));
 });
+test('fixed player transfers a native track without changing the pin or targeting a busy speaker', async (t) => {
+  const p = await music(t);
+  await p.setViewportSize({ width: 320, height: 650 });
+  await p.evaluate(() => {
+    ha.panels.sberstack = { config: { modules: { zvuk: true, sboom_ha: true } } };
+    Object.assign(ha.states[speaker].attributes, { provider: 'zvuk', media_source: 'MUSIC' });
+    entity('media_player.kitchen', 'Алиса на кухне', 'yandex_station', { supported_features: 512 }, 'paused');
+    entity(
+      'media_player.left',
+      'Левая',
+      'sboom_ha',
+      { supported_features: 3, stereo_pair_active: true },
+      'idle',
+    );
+    ha.devices.ma = { identifiers: [['music_assistant', 'media_player.kitchen']] };
+    entity('media_player.duplicate', 'Алиса (MA)', 'music_assistant', { supported_features: 514 }, 'paused', {
+      device_id: 'ma',
+    });
+    entity('media_player.alias', 'Ещё выход', 'cast', { supported_features: 512 }, 'idle', {
+      device_id: 'd1',
+    });
+    entity('media_player.no_seek', 'Нет перемотки', 'dlna_dmr', { supported_features: 512 }, 'idle');
+    window.fixed = add('player', { entity: speaker });
+  });
+  const button = p.getByRole('button', { name: 'Передать', exact: true });
+  await button.click({ timeout: 2200 });
+  const dialog = p.getByRole('dialog');
+  assert.match(await dialog.innerText(), /Back In Black/);
+  assert.match(await dialog.innerText(), /0:17/);
+  assert.equal(await dialog.getByRole('radio').count(), 1);
+  await dialog.getByRole('radio', { name: 'Алиса на кухне' }).check();
+  await dialog.getByRole('button', { name: 'Подтвердить' }).click();
+  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.type === 'zvuk/queue')), [
+    {
+      type: 'zvuk/queue',
+      action: 'transfer',
+      player: 'media_player.bedroom',
+      destination: 'media_player.kitchen',
+      track_id: '42',
+    },
+  ]);
+  assert.equal(
+    await p.evaluate(() => fixed.shadowRoot.querySelector('sberstack-stage').entity),
+    'media_player.bedroom',
+  );
+  await button.click();
+  await p.evaluate(() => {
+    ha.states[speaker].attributes.media_content_id = '44';
+    fixed.hass = { ...ha };
+  });
+  await dialog.waitFor({ state: 'hidden', timeout: 1200 });
+  await p.evaluate(() => {
+    ha.states[speaker].attributes.provider = 'other';
+    fixed.hass = { ...ha };
+  });
+  assert.equal(await button.count(), 0);
+});
