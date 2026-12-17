@@ -7,24 +7,32 @@ test('panel respects user, layout and keyboard', async (t) => {
   await page.evaluate(async () => {
     await import('/custom_components/sberstack_ui/www/panel.js?v=dev');
     const el = document.createElement('sberstack-panel');
-    el.panel = { config: { music: { sboom_ha: true, zvuk: true } } };
+    el.panel = { config: { modules: { sboom_ha: true, zvuk: true } } };
     el.route = { path: '/bridge' };
     el.hass = {
       user: { id: 'a', is_admin: true },
       language: 'ru',
-      panels: { sberhome: {}, 'sber-mqtt-bridge': {}, sboom: {} },
+      states: {},
+      panels: {
+        sberstack: {
+          config: { modules: { sboom_ha: true, zvuk: true, sberhome: true, sber_mqtt_bridge: true } },
+        },
+      },
     };
     document.body.replaceChildren(el);
     await el.updateComplete;
   });
-  assert.equal(await page.locator('a[href="/sber-mqtt-bridge"]').count(), 1);
+  await page.locator('sberstack-bridge').waitFor();
+  assert.equal(await page.locator('a[href="/sber-mqtt-bridge"]').count(), 0);
   await page.evaluate(async () => {
     const el = document.querySelector('sberstack-panel');
     el.hass = { ...el.hass, user: { id: 'b', is_admin: false } };
     await el.updateComplete;
   });
   assert.equal(await page.locator('a[href*="bridge"],a[href*="home"]').count(), 0);
-  assert.equal(await page.locator('a[href="/sboom"]').count(), 1);
+  assert.equal(await page.locator('a[href="/sboom"]').count(), 0);
+  assert.equal(await page.locator('sberstack-bridge').count(), 0);
+  assert.equal(await page.locator('a[href="/sberstack/music"]').count(), 1);
   const links = page.getByRole('navigation').getByRole('link');
   await links.first().focus();
   await page.keyboard.press('Tab');
@@ -43,7 +51,7 @@ test('only active modules produce links and a new user starts with an empty filt
   await page.evaluate(async () => {
     await import('/custom_components/sberstack_ui/www/panel.js?v=dev');
     const el = document.createElement('sberstack-panel');
-    el.panel = { config: { music: {} } };
+    el.panel = { config: { modules: {} } };
     el.route = { path: '/' };
     el.hass = { user: { id: 'admin', is_admin: true }, language: 'ru', panels: {} };
     document.body.replaceChildren(el);
@@ -56,9 +64,7 @@ test('only active modules produce links and a new user starts with an empty filt
     el.hass = {
       ...el.hass,
       panels: {
-        sberstack: { config: { music: { zvuk: true } } },
-        sberhome: {},
-        'sber-mqtt-bridge': {},
+        sberstack: { config: { modules: { zvuk: true, sberhome: true, sber_mqtt_bridge: true } } },
       },
     };
     await el.updateComplete;
@@ -86,24 +92,25 @@ test('only active modules produce links and a new user starts with an empty filt
   assert.deepEqual(errors, []);
 });
 
-test('admin-only SBoom and SberStack routes are hidden during user changes', async (t) => {
+test('old links cannot expose disabled modules and SberStack admin restriction is respected', async (t) => {
   const { page, errors } = await gallery(t);
   await page.evaluate(async () => {
     await import('/custom_components/sberstack_ui/www/panel.js?v=dev');
     const el = document.createElement('sberstack-panel');
-    el.panel = { config: { music: { sboom_ha: true, zvuk: true } } };
+    el.panel = { config: { modules: { sboom_ha: true, zvuk: true } } };
     el.route = { path: '/music' };
     el.hass = {
       user: { id: 'admin', is_admin: true },
       language: 'ru',
-      panels: { sboom: { require_admin: true } },
+      panels: { sberstack: { config: { modules: {} } }, sboom: {}, sberhome: {}, 'sber-mqtt-bridge': {} },
     };
     document.body.replaceChildren(el);
     await el.updateComplete;
   });
   const panel = page.locator('sberstack-panel');
   const sb = panel.locator('a[href="/sboom"]');
-  assert.equal(await sb.count(), 1);
+  assert.equal(await sb.count(), 0);
+  assert.equal(await panel.locator('sberstack-nav').count(), 0);
   await panel.evaluate(async (el) => {
     el.hass = { ...el.hass, user: { id: 'guest', is_admin: false } };
     await el.updateComplete;
@@ -128,7 +135,7 @@ test('a background update cannot override the last explicitly opened page', asyn
       el.hass = {
         user: { id: 'admin', is_admin: true },
         language: 'ru',
-        panels: { sberhome: {}, 'sber-mqtt-bridge': {} },
+        panels: { sberstack: { config: { modules: { sberhome: true, sber_mqtt_bridge: true } } } },
       };
       document.body.append(el);
       await el.updateComplete;

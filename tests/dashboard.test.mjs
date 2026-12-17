@@ -37,7 +37,7 @@ async function preview(t) {
       { media_title: 'Back In Black', media_artist: 'AC/DC', supported_features: 1 },
       'playing',
     );
-    ha.panels = { sberstack: { config: { music: { sboom_ha: true, zvuk: true } } }, sboom: {} };
+    ha.panels = { sberstack: { config: { modules: { sboom_ha: true, zvuk: true } } } };
     window.saved = {
       views: [
         { title: 'Обычная', cards: [] },
@@ -112,7 +112,7 @@ test('cancel, stale copy and admin loss never save. Switching music block preser
   await p.getByRole('button', { name: 'Сохранить', exact: true }).click();
   await p.getByText(/Дашборд изменился/).waitFor();
   await p.getByText('Отмена', { exact: true }).click();
-  await p.getByLabel('Блок').selectOption('music');
+  await p.getByRole('tab', { name: 'Поиск', exact: true }).click();
   assert.equal(await p.getByLabel('Сущность').inputValue(), 'media_player.lounge');
   await choose(p);
   await p.evaluate(() => (panel.hass = { ...ha, user: { id: 'u', is_admin: false } }));
@@ -137,7 +137,7 @@ test('pending write locks cancellation and editing through verification, sends o
   const cancel = p.getByText('Отмена', { exact: true });
   assert.ok(await cancel.isDisabled());
   assert.ok(await p.getByLabel('Название').isDisabled());
-  assert.ok(await p.getByLabel('Блок').isDisabled());
+  assert.ok(await p.getByRole('tab', { name: 'Поиск', exact: true }).isDisabled());
   await p.evaluate(() => deliver());
   await p.waitForFunction(() => window.verify);
   assert.ok(await cancel.isDisabled());

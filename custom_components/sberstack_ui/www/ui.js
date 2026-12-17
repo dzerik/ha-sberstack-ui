@@ -73,6 +73,212 @@ export const base = css`
   }
 `;
 
+export const controls = css`
+  button,
+  select,
+  input {
+    font: inherit;
+    color: inherit;
+    min-width: 0;
+  }
+  button,
+  select {
+    cursor: pointer;
+  }
+  button {
+    min-height: 44px;
+    background: var(--_tint);
+    padding: 10px 14px;
+    border: 0;
+    border-radius: var(--_radius);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-weight: 550;
+  }
+  button.primary {
+    background: var(--_accent);
+    color: var(--text-primary-color, white);
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  button:enabled:hover {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 28%, transparent);
+  }
+  label:not(.check, .volume) {
+    display: grid;
+    gap: 5px;
+    font-size: 14px;
+    color: var(--_secondary);
+    min-width: 0;
+  }
+  select,
+  input:not([type='checkbox'], [type='range']) {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    min-width: 0;
+    border: 1px solid var(--_line);
+    border-radius: var(--_radius);
+    background: var(--_surface);
+    color: var(--ss-text, var(--primary-text-color, #162d2c));
+    font-size: 16px;
+    padding: 9px 12px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+`;
+
+const navigation = css`
+  nav,
+  [role='tablist'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 4px;
+    min-width: 0;
+  }
+  a,
+  [role='tab'] {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 0;
+    border-radius: var(--_radius);
+    min-height: 44px;
+    width: 100%;
+    padding: 10px 14px;
+    cursor: pointer;
+    text-align: start;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 550;
+    color: var(--_secondary);
+    background: transparent;
+  }
+  a:hover,
+  [role='tab']:enabled:hover {
+    background: color-mix(in srgb, currentColor 6%, transparent);
+  }
+  a[aria-current='page'],
+  [role='tab'][aria-selected='true'] {
+    color: var(--_accent);
+    background: var(--_tint);
+    font-weight: 700;
+    box-shadow: inset 3px 0 var(--_accent);
+  }
+  [role='tab']:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+`;
+
+define(
+  'sberstack-tabs',
+  class extends LitElement {
+    static properties = { label: {}, items: { attribute: false }, current: {}, disabled: { type: Boolean } };
+    static styles = [
+      base,
+      navigation,
+      css`
+        :host {
+          container-type: inline-size;
+        }
+        .split {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          align-items: start;
+          gap: 16px;
+        }
+        [role='tabpanel'] {
+          min-width: 0;
+        }
+        @container (width < 570px) {
+          [role='tablist'] {
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--_line);
+          }
+          .split {
+            gap: 12px;
+          }
+        }
+        @container (min-width:570px) {
+          .split {
+            grid-template-columns: clamp(144px, 24cqw, 204px) minmax(0, 1fr);
+          }
+        }
+      `,
+    ];
+    move(event) {
+      if (this.disabled || event.altKey || event.metaKey || event.ctrlKey) return;
+      const tabs = Array.from(event.currentTarget.children);
+      const index = tabs.indexOf(event.target);
+      if (index === -1) return;
+      const next = {
+        ArrowDown: (index + 1) % tabs.length,
+        ArrowUp: (index + tabs.length - 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (!Number.isInteger(next)) return;
+      event.preventDefault();
+      tabs.forEach((tab, i) => (tab.tabIndex = i === next ? 0 : -1));
+      tabs[next].focus();
+    }
+    restore(event) {
+      const list = event.currentTarget;
+      if (list.contains(event.relatedTarget)) return;
+      for (const tab of list.children) tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+    }
+    select(id) {
+      if (!this.disabled && id !== this.current)
+        this.dispatchEvent(
+          new CustomEvent('sberstack-tab', { detail: { id }, bubbles: true, composed: true }),
+        );
+    }
+    render() {
+      const items = this.items ?? [];
+      if (items.length < 2) return html`<slot name=${items[0]?.id ?? ''}></slot>`;
+      const current = items.some((i) => i.id === this.current) ? this.current : items[0].id;
+      return html`<div class="split">
+        <div
+          role="tablist"
+          aria-label=${this.label}
+          aria-orientation="vertical"
+          @keydown=${this.move}
+          @focusout=${this.restore}
+        >
+          ${items.map(
+            (i) =>
+              html`<button
+                type="button"
+                role="tab"
+                id=${'tab-' + i.id}
+                aria-controls=${'panel-' + i.id}
+                aria-selected=${i.id === current ? 'true' : 'false'}
+                tabindex=${i.id === current ? 0 : -1}
+                ?disabled=${this.disabled}
+                @click=${() => this.select(i.id)}
+              >
+                ${i.label}
+              </button>`,
+          )}
+        </div>
+        ${items.map((i) => html`<div role="tabpanel" tabindex="0" id=${'panel-' + i.id} aria-labelledby=${'tab-' + i.id} ?hidden=${i.id !== current}><slot name=${i.id}></slot></div>`)}
+      </div>`;
+    }
+  },
+);
+
 define(
   'sberstack-state',
   class extends LitElement {
@@ -135,51 +341,77 @@ define(
 define(
   'sberstack-search',
   class extends LitElement {
-    static properties = { value: {}, label: {} };
+    static properties = { value: {}, label: {}, action: {}, disabled: { type: Boolean } };
     static styles = [
       base,
+      controls,
       css`
-        label {
+        :host {
+          container-type: inline-size;
+        }
+        form {
           display: flex;
-          gap: 10px;
           align-items: center;
-          border-radius: var(--_radius);
-          padding: 0 14px;
-          color: var(--_secondary);
-          border: 1px solid var(--_line);
-          background: var(--_surface);
+          gap: 8px;
+          margin: 0;
         }
-        label:focus-within {
-          outline: 2px solid var(--ss-focus, var(--_accent));
-          outline-offset: 1px;
-        }
-        input {
-          font: inherit;
-          font-size: 16px;
-          border: 0;
-          padding: 0;
-          width: 100%;
+        div {
+          position: relative;
+          flex: 1;
           min-width: 0;
-          min-height: 46px;
-          color: var(--ss-text, var(--primary-text-color, #162d2c));
-          background: transparent;
-          outline: none;
+        }
+        svg {
+          position: absolute;
+          left: 12px;
+          top: 50%;
+          transform: translateY(-50%);
+          pointer-events: none;
+          color: var(--_secondary);
+        }
+        div input[type='search'] {
+          padding-left: 40px;
         }
         input::placeholder {
           color: var(--_secondary);
           opacity: 1;
         }
+        @container (max-width:330px) {
+          form {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
       `,
     ];
     render() {
-      return html`<label
-        >${icon('search')}<input
+      const field = html`<div>
+        ${icon('search')}<input
           type="search"
           aria-label=${this.label}
           placeholder=${this.label}
           .value=${this.value ?? ''}
+          ?disabled=${this.disabled}
           @input=${this._query}
-      /></label>`;
+        />
+      </div>`;
+      if (!this.action) return field;
+      return html`<form @submit=${this._submit}>
+        ${field}
+        <button type="submit" class="primary" ?disabled=${this.disabled || !this.value?.trim()}>
+          ${this.action}
+        </button>
+      </form>`;
+    }
+    _submit(event) {
+      event.preventDefault();
+      if (!this.disabled && this.value?.trim())
+        this.dispatchEvent(
+          new CustomEvent('sberstack-submit', {
+            bubbles: true,
+            composed: true,
+            detail: { value: this.value },
+          }),
+        );
     }
     _query(event) {
       this.value = event.target.value;
@@ -197,67 +429,63 @@ define(
 define(
   'sberstack-nav',
   class extends LitElement {
-    static properties = { label: {}, items: { attribute: false }, current: {} };
+    static properties = { label: {}, items: { attribute: false }, current: {}, expanded: { state: true } };
     static styles = [
       base,
+      controls,
+      navigation,
       css`
-        :host {
-          container-type: inline-size;
+        button {
+          display: none;
         }
-        nav {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 5px;
-        }
-        a {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          border-radius: var(--_radius);
-          padding: 11px 15px;
-          min-height: 46px;
-          font-size: 15px;
-          font-weight: 550;
-          color: var(--_secondary);
-        }
-        a:hover {
-          background: color-mix(in srgb, currentColor 6%, transparent);
-        }
-        a[aria-current='page'] {
-          color: var(--_accent);
-          background: var(--_tint);
-          font-weight: 700;
-        }
-        @container (max-width:465px) {
-          nav {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+        @container stack-panel (max-width:799px) {
+          button {
+            display: flex;
+            width: 100%;
+            justify-content: flex-start;
+            background: var(--_surface);
+            border: 1px solid var(--_line);
           }
-          a {
-            padding-inline: 10px;
-            gap: 7px;
-            font-size: 14px;
+          button svg:last-child {
+            margin-inline-start: auto;
+            transform: rotate(90deg);
           }
-        }
-        @container (max-width:245px) {
+          button[aria-expanded='true'] svg:last-child {
+            transform: rotate(-90deg);
+          }
+          button[aria-expanded='false'] + nav {
+            display: none;
+          }
           nav {
-            grid-template-columns: 1fr;
+            margin-top: 8px;
           }
         }
       `,
     ];
+    willUpdate(changed) {
+      if (changed.has('current')) this.expanded = false;
+    }
     render() {
-      return html`<nav aria-label=${this.label}>
-        ${(this.items ?? []).map(
-          (item) =>
-            html`<a
-              href=${'/sberstack/' + encodeURIComponent(item.id)}
-              aria-current=${item.id === this.current ? 'page' : nothing}
-            >
-              ${icon(item.id)}<span>${item.label}</span></a
-            >`,
-        )}
-      </nav>`;
+      const current = this.items?.find((i) => i.id === this.current);
+      return html`<button
+          type="button"
+          aria-controls="sections"
+          aria-expanded=${this.expanded ? 'true' : 'false'}
+          @click=${() => (this.expanded = !this.expanded)}
+        >
+          ${icon(this.current)} ${this.label} · ${current?.label} ${icon('arrow')}
+        </button>
+        <nav id="sections" aria-label=${this.label} @click=${() => (this.expanded = false)}>
+          ${(this.items ?? []).map(
+            (item) =>
+              html`<a
+                href=${'/sberstack/' + encodeURIComponent(item.id)}
+                aria-current=${item.id === this.current ? 'page' : nothing}
+              >
+                ${icon(item.id)}<span>${item.label}</span></a
+              >`,
+          )}
+        </nav>`;
     }
   },
 );

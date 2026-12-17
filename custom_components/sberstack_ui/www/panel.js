@@ -1,12 +1,12 @@
 const q = new URL(import.meta.url).search;
 const { html, css, base, define, LitElement, icon, nothing } = await import('./ui.js' + q);
-const { sections, selectPage } = await import('./model.js' + q);
+const { sections, selectPage, modulesFor } = await import('./model.js' + q);
 await import('./blocks.js' + q);
 const texts = {
   ru: {
     tracks: 'Колонки и музыкальные сервисы',
-    import: 'Устройства Сбера в Home Assistant',
-    export: 'Сущности Home Assistant в Сбере',
+    import: 'Устройства, комнаты и сценарии',
+    export: 'Состояние и диагностика MQTT',
     settings: 'Управление интеграциями',
     overview: 'Обзор',
     music: 'Музыка',
@@ -18,16 +18,13 @@ const texts = {
     miss: 'Ничего не найдено',
     supported: 'Поддерживаются SBoom, Zvuk, SberHome и MQTT-SberGate',
     add: 'Настроить интеграции',
-    sb: 'Открыть SBoom',
-    homeLink: 'Импорт из Сбера в HA',
-    bridgeLink: 'Экспорт из HA в Сбер',
-    z: 'Zvuk подключён. Для запуска по ID требуется SBoom.',
-    unavailable: 'Панель SBoom отключена или недоступна',
+    zvuk: 'Zvuk подключён. Для запуска по ID в текущей версии нужен SBoom.',
+    together: 'Звук подключён',
   },
   en: {
     tracks: 'Speakers and music services',
-    import: 'Sber devices in Home Assistant',
-    export: 'Home Assistant entities in Sber',
+    import: 'Devices, rooms and scenarios',
+    export: 'MQTT status and diagnostics',
     settings: 'Integration settings',
     overview: 'Overview',
     music: 'Music',
@@ -39,11 +36,8 @@ const texts = {
     miss: 'No matches',
     supported: 'Supported integrations include SBoom, Zvuk, SberHome and MQTT-SberGate',
     add: 'Configure integrations',
-    sb: 'Open SBoom',
-    homeLink: 'Import from Sber into HA',
-    bridgeLink: 'Export from HA to Sber',
-    z: 'Zvuk connected. Playing by ID requires SBoom.',
-    unavailable: 'SBoom panel disabled or unavailable',
+    zvuk: 'Zvuk connected. This version requires SBoom to play by ID.',
+    together: 'Zvuk connected',
   },
 };
 const details = { music: 'tracks', home: 'import', bridge: 'export' };
@@ -53,10 +47,8 @@ function viewFor(host, navigated) {
   const admin = hass.user.is_admin === true;
   // On user changes the old list of panels can outlive the previous user.
   if (!admin && (hass.panels?.sberstack?.require_admin || panel?.require_admin)) return null;
-  const flags = hass.panels?.sberstack?.config?.music ?? panel?.config?.music ?? {};
-  const sb = hass.panels?.sboom;
-  const music = sb?.require_admin && !admin ? { ...flags, sboom_ha: false } : flags;
-  const ids = sections({ admin, music, panels: hass.panels });
+  const modules = modulesFor(hass, panel);
+  const ids = sections({ admin, modules });
   const t = texts[hass.language?.split('-')[0]] ?? texts.en;
   const path = route?.path ?? '';
   const key = 'sberstack.page.' + hass.user.id;
@@ -74,7 +66,7 @@ function viewFor(host, navigated) {
       /* Private browsing */
     }
   }
-  return { admin, music, current, t, items: ids.map((id) => ({ id, label: t[id] })) };
+  return { admin, modules, current, t, items: ids.map((id) => ({ id, label: t[id] })) };
 }
 
 define(
@@ -91,6 +83,7 @@ define(
       base,
       css`
         :host {
+          container-name: stack-panel;
           height: 100%;
           overflow: auto;
           background: var(--primary-background-color, #f3f7f6);
@@ -137,6 +130,9 @@ define(
           max-width: 1060px;
           grid-template-columns: 220px minmax(0, 1fr);
           margin: auto;
+        }
+        article:only-child {
+          grid-column: 1 / -1;
         }
         article {
           background: var(--_surface);
@@ -263,19 +259,11 @@ define(
     }
 
     _section(view) {
-      const { t, music, current } = view;
-      switch (current) {
-        case 'home':
-          return this._link(current, '/sberhome', 'SberHome', t.homeLink);
-        case 'bridge':
-          return this._link(current, '/sber-mqtt-bridge', 'MQTT-SberGate', t.bridgeLink);
-        case 'music':
-          return html` ${music.sboom_ha && this.hass.panels?.sboom ? this._link(current, '/sboom', t.sb) : nothing}
-          ${music.sboom_ha && !this.hass.panels?.sboom ? html`<sberstack-state .message=${t.unavailable}></sberstack-state>` : nothing}
-          ${music.zvuk ? html`<sberstack-state .message=${t.z}></sberstack-state>` : nothing}`;
-        default:
-          return this._overview(view);
-      }
+      const { t, modules, current } = view;
+      if (current === 'overview') return this._overview(view);
+      if (current === 'music' && modules.zvuk)
+        return html`<sberstack-state .message=${modules.sboom_ha ? t.together : t.zvuk}></sberstack-state>`;
+      return nothing;
     }
 
     render() {
@@ -287,10 +275,10 @@ define(
           <span class="logo">${icon('stack')}</span><strong>SberStack</strong>
         </header>
         <main>
-          <sberstack-nav .items=${items} .current=${current} .label=${t.nav}></sberstack-nav>
+          ${items.length > 1 ? html`<sberstack-nav .items=${items} .current=${current} .label=${t.nav}></sberstack-nav>` : nothing}
           <article>
             <h1>${t[current]}</h1>
-            ${this.hass.states ? html`<sberstack-blocks .hass=${this.hass} .music=${view.music} .page=${current}></sberstack-blocks>` : nothing}
+            ${this.hass.states ? html`<sberstack-blocks .hass=${this.hass} .modules=${view.modules} .page=${current}></sberstack-blocks>` : nothing}
             ${this._section(view)}
           </article>
         </main>`;

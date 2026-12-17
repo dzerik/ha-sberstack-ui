@@ -5,45 +5,8 @@ export const styles = css`
   :host {
     container-type: inline-size;
   }
-  button,
-  input,
-  select {
-    font: inherit;
-    color: inherit;
-    min-width: 0;
-  }
-  button,
-  select {
-    background: var(--_tint);
-    border: 0;
-    border-radius: 12px;
-    padding: 10px 14px;
-    cursor: pointer;
-    min-height: 42px;
-  }
-  button {
-    transition:
-      background 0.16s,
-      transform 0.15s;
-  }
-  button:hover {
-    background: color-mix(in srgb, var(--_accent) 18%, transparent);
-  }
-  button:active {
-    transform: scale(0.97);
-  }
-  button:disabled {
-    opacity: 0.55;
-    cursor: default;
-  }
-  .primary {
-    background: var(--_accent);
-    color: var(--text-primary-color, white);
-  }
   .row,
-  .controls,
-  form,
-  .actions {
+  .controls {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -52,9 +15,6 @@ export const styles = css`
   .row {
     justify-content: space-between;
     padding: 8px 0;
-  }
-  .actions {
-    flex-wrap: wrap;
   }
   .meta {
     min-width: 0;
@@ -200,15 +160,8 @@ export const styles = css`
   .compact b {
     font-size: 18px;
   }
-  form {
+  sberstack-search {
     margin: 12px 0;
-  }
-  input[type='search'] {
-    flex: 1;
-    background: var(--_surface);
-    border: 1px solid var(--_line);
-    border-radius: 12px;
-    padding: 11px;
   }
   .result,
   .line {

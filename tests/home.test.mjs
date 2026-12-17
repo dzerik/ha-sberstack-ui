@@ -49,9 +49,9 @@ test('diagnostics and admin links disappear on role change, music is a single de
     entity('sensor.errors', 'Private bridge sensor', 'sber_mqtt_bridge', {}, '0');
     entity('sensor.other', 'Other probe', 'mqtt');
     ha.panels = {
-      sberstack: { config: { music: { sboom_ha: true, zvuk: true } } },
-      sberhome: {},
-      'sber-mqtt-bridge': {},
+      sberstack: {
+        config: { modules: { sboom_ha: true, zvuk: true, sberhome: true, sber_mqtt_bridge: true } },
+      },
     };
     window.views = [add('overview'), add('bridge')];
   });

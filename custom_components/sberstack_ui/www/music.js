@@ -1,7 +1,8 @@
 const q = new URL(import.meta.url).search;
-const { html, css, base, define, LitElement, nothing, icon } = await import('./ui.js' + q);
+const { html, css, base, controls, define, LitElement, nothing, icon } = await import('./ui.js' + q);
 const { styles } = await import('./music-style.js' + q);
 const { tr, issue } = await import('./card-config.js' + q);
+const { modulesFor } = await import('./model.js' + q);
 const features = {
   media_play: 16384,
   media_pause: 1,
@@ -65,7 +66,7 @@ define(
       eq: { state: true },
       query: { state: true },
     };
-    static styles = [base, styles];
+    static styles = [base, controls, styles];
     get id() {
       return this.config?.entity;
     }
@@ -100,6 +101,7 @@ define(
         this.hass?.entities?.[this.id]?.device_id,
         this.attrs.pair_id,
         this.kind === 'lyrics' ? this.attrs.media_content_id : null,
+        this.kind === 'speaker' && modulesFor(this.hass).sberhome,
       ]);
     }
     willUpdate() {
@@ -206,21 +208,21 @@ define(
           </div>
         </div>
         ${
-   !compact && a.media_duration > 0
-     ? html`<div class="timeline">
-         <input
-           type="range"
-           aria-label=${this.t('Позиция', 'Seek')}
-           min="0"
-           max=${a.media_duration}
-           .value=${String(Math.floor(time))}
-           ?disabled=${!this.can('media_seek')}
-           @change=${(e) => this.command('media_seek', { seek_position: e.target.valueAsNumber })}
-         />
-         <div class="time"><span>${clock(time)}</span><span>${clock(a.media_duration)}</span></div>
-       </div>`
-     : nothing
- }
+          !compact && a.media_duration > 0
+            ? html`<div class="timeline">
+                <input
+                  type="range"
+                  aria-label=${this.t('Позиция', 'Seek')}
+                  min="0"
+                  max=${a.media_duration}
+                  .value=${String(Math.floor(time))}
+                  ?disabled=${!this.can('media_seek')}
+                  @change=${(e) => this.command('media_seek', { seek_position: e.target.valueAsNumber })}
+                />
+                <div class="time"><span>${clock(time)}</span><span>${clock(a.media_duration)}</span></div>
+              </div>`
+            : nothing
+        }
         <div class="controls">
           ${this.transport('media_previous_track', this.t('Предыдущий трек', 'Previous track'))}
           ${this.transport(playing ? 'media_pause' : 'media_play', playing ? this.t('Пауза', 'Pause') : this.t('Продолжить', 'Play'), true)}
@@ -250,17 +252,19 @@ define(
         ${!lines.length && !this.busy && !this.error ? this.t('Текст недоступен', 'Lyrics unavailable') : nothing}
         <div class="verses">
           ${lines.map((l, i) => {
-   const seek = Math.max(0, Math.floor(l.start - offset));
-   const enabled =
-     Number.isFinite(l.start) && this.can('media_seek') && seek <= (this.attrs.media_duration || Infinity);
-   return html`<button
-     class=${i === active ? 'line active' : 'line'}
-     ?disabled=${!enabled}
-     @click=${() => this.command('media_seek', { seek_position: seek })}
-   >
-     ${i === active && l.words?.length ? l.words.map((w) => (time >= w.start && time < w.end ? html`<mark>${w.text}</mark>` : w.text)) : l.text}
-   </button>`;
- })}
+            const seek = Math.max(0, Math.floor(l.start - offset));
+            const enabled =
+              Number.isFinite(l.start) &&
+              this.can('media_seek') &&
+              seek <= (this.attrs.media_duration || Infinity);
+            return html`<button
+              class=${i === active ? 'line active' : 'line'}
+              ?disabled=${!enabled}
+              @click=${() => this.command('media_seek', { seek_position: seek })}
+            >
+              ${i === active && l.words?.length ? l.words.map((w) => (time >= w.start && time < w.end ? html`<mark>${w.text}</mark>` : w.text)) : l.text}
+            </button>`;
+          })}
         </div>`;
     }
     play(value, url = false) {
@@ -278,8 +282,7 @@ define(
       });
     }
     search(e) {
-      e.preventDefault();
-      const query = this.query.trim();
+      const query = e.detail.value.trim();
       if (!query || this.busy) return;
       this.results = null;
       if (/^[1-9]\d{0,19}$/.test(query)) return this.play(query);
@@ -299,23 +302,18 @@ define(
       const direct = /^(?:[1-9]\d{0,19}$|https?:\/\/)/i.test(this.query.trim());
       const label = this.t('Трек, ссылка или ID', 'Track, URL or ID');
       return html`<small>${this.t('Плеер', 'Player')} · ${this.attrs.friendly_name || this.id}</small>
-        <form @submit=${this.search}>
-          <input
-            type="search"
-            .value=${this.query}
-            ?disabled=${this.busy}
-            @input=${(e) => {
-   this.query = e.target.value;
-   this.results = null;
- }}
-            aria-label=${label}
-            placeholder=${label}
-          />
-          <button class="primary" ?disabled=${!this.query.trim() || this.busy}>
-            ${direct ? this.t('Включить', 'Play') : this.t('Найти', 'Find')}
-          </button>
-        </form>
-        ${this.results?.length === 0 ? this.t('Ничего не найдено', 'No results') : nothing}
+        <sberstack-search
+          .label=${label}
+          .action=${direct ? this.t('Включить', 'Play') : this.t('Найти', 'Find')}
+          .value=${this.query}
+          .disabled=${this.busy}
+          @sberstack-query=${(e) => {
+            this.query = e.detail.value;
+            this.results = null;
+          }}
+          @sberstack-submit=${this.search}
+        ></sberstack-search>
+        ${this.results?.length === 0 ? html`<sberstack-state kind="empty" .message=${this.t('Ничего не найдено', 'No results')}></sberstack-state>` : nothing}
         ${this.results?.map((track) => html`<button class="result" ?disabled=${this.busy} @click=${() => this.play(String(track.id))}><b>${track.title}</b><small>${track.subtitle}</small></button>`)} `;
     }
     bluetooth(action = 'status', device) {
@@ -335,7 +333,7 @@ define(
       );
     }
     equalizer() {
-      if (!this.hass.user?.is_admin || this.attrs.pair_id) return;
+      if (!modulesFor(this.hass).sberhome || this.attrs.pair_id) return;
       this.perform(
         async (current) => {
           const target = await destination(this.hass, this.id);
@@ -358,25 +356,25 @@ define(
         <div class="actions">
           ${this.can('volume_mute') ? html`<button @click=${() => this.command('volume_mute', { is_volume_muted: !a.is_volume_muted })}>${a.is_volume_muted ? this.t('Вернуть звук', 'Unmute') : this.t('Без звука', 'Mute')}</button>` : nothing}
           ${manage ? html`<button @click=${() => this.bluetooth()}>Bluetooth</button>` : nothing}
-          ${manage && this.hass.panels?.sberhome ? html`<button @click=${this.equalizer}>${this.t('Эквалайзер', 'Equalizer')}</button>` : nothing}
+          ${manage && modulesFor(this.hass).sberhome ? html`<button @click=${this.equalizer}>${this.t('Эквалайзер', 'Equalizer')}</button>` : nothing}
         </div>
         ${manage && this.bt?.length === 0 ? this.t('Нет сопряжённых устройств', 'No paired devices') : nothing}
         ${manage ? this.bt?.map((d) => html`<div class="row"><span>${d.name || d.mac}</span><button ?disabled=${this.busy} @click=${() => this.bluetooth(d.connected ? 'disconnect' : 'connect', d)}>${d.connected ? this.t('Отключить', 'Disconnect') : this.t('Подключить', 'Connect')}</button></div>`) : nothing}
         ${manage && this.eq?.length === 0 ? this.t('Нет доступных полос', 'No accessible bands') : nothing}
         ${
-   manage
-     ? this.eq?.map((s) => {
-         const state = this.hass.states[s.entity_id];
-         if (!state || this.hass.entities?.[s.entity_id]?.platform !== 'sberhome') return nothing;
-         return html`<button
-           class="result"
-           @click=${() => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: s.entity_id }, bubbles: true, composed: true }))}
-         >
-           ${s.name} · ${state.state}
-         </button>`;
-       })
-     : nothing
- } `;
+          manage
+            ? this.eq?.map((s) => {
+                const state = this.hass.states[s.entity_id];
+                if (!state || this.hass.entities?.[s.entity_id]?.platform !== 'sberhome') return nothing;
+                return html`<button
+                  class="result"
+                  @click=${() => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: s.entity_id }, bubbles: true, composed: true }))}
+                >
+                  ${s.name} · ${state.state}
+                </button>`;
+              })
+            : nothing
+        } `;
     }
     render() {
       if (!this.state) return nothing;

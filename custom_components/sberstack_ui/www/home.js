@@ -1,7 +1,7 @@
 const q = new URL(import.meta.url).search;
-const { html, css, base, define, LitElement, nothing, icon } = await import('./ui.js' + q);
+const { html, css, base, controls, define, LitElement, nothing, icon } = await import('./ui.js' + q);
 const { tr, issue } = await import('./card-config.js' + q);
-const { sections } = await import('./model.js' + q);
+const { sections, modulesFor } = await import('./model.js' + q);
 
 define(
   'sberstack-home-block',
@@ -16,6 +16,7 @@ define(
     };
     static styles = [
       base,
+      controls,
       css`
         :host {
           container-type: inline-size;
@@ -32,12 +33,6 @@ define(
         }
         .row + .row {
           border-top: 1px solid var(--_line);
-        }
-        button,
-        a {
-          font: inherit;
-          color: inherit;
-          cursor: pointer;
         }
         .row:hover b {
           color: var(--_accent);
@@ -59,7 +54,7 @@ define(
           flex: none;
           width: 38px;
           height: 38px;
-          border-radius: 12px;
+          border-radius: var(--_radius);
           background: var(--_tint);
           color: var(--_accent);
         }
@@ -73,21 +68,7 @@ define(
           letter-spacing: -0.02em;
         }
         .actions {
-          display: flex;
-          gap: 8px;
-          flex-wrap: wrap;
           margin-top: 12px;
-        }
-        .actions button {
-          min-height: 44px;
-          background: var(--_tint);
-          border-radius: 12px;
-          padding: 8px 14px;
-          border: 0;
-        }
-        .actions button.primary {
-          background: var(--_accent);
-          color: var(--text-primary-color, #fff);
         }
       `,
     ];
@@ -135,25 +116,22 @@ define(
       return html`<div class="area">${state.attributes.friendly_name || this.config.entity}</div>
         <div class="actions">
           ${
-   this.confirming
-     ? html`<button class="primary" @click=${this.run}>${this.t('Подтвердить', 'Confirm')}</button>
-         <button @click=${() => (this.confirming = false)}>${this.t('Отмена', 'Cancel')}</button>`
-     : html`<button class="primary" ?disabled=${this.pending} @click=${() => (this.confirming = true)}>
-         ${this.t('Запустить', 'Run')}
-       </button>`
- }
+            this.confirming
+              ? html`<button class="primary" @click=${this.run}>${this.t('Подтвердить', 'Confirm')}</button>
+                  <button @click=${() => (this.confirming = false)}>${this.t('Отмена', 'Cancel')}</button>`
+              : html`<button
+                  class="primary"
+                  ?disabled=${this.pending}
+                  @click=${() => (this.confirming = true)}
+                >
+                  ${this.t('Запустить', 'Run')}
+                </button>`
+          }
         </div>
         ${this.failed ? html`<sberstack-state kind="error" .message=${this.t('Не удалось запустить сценарий', 'Could not run scenario')}></sberstack-state>` : nothing}`;
     }
     overview() {
-      const panels = this.hass.panels ?? {};
-      const music = panels.sberstack?.config?.music ?? {};
-      const ids = sections({
-        admin: this.hass.user?.is_admin,
-        music:
-          panels.sboom?.require_admin && !this.hass.user?.is_admin ? { ...music, sboom_ha: false } : music,
-        panels,
-      }).slice(1);
+      const ids = sections({ admin: this.hass.user?.is_admin, modules: modulesFor(this.hass) }).slice(1);
       const labels = {
         music: this.t('Музыка', 'Music'),
         home: this.t('Дом', 'Home'),

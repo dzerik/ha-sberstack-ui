@@ -15,7 +15,7 @@ from homeassistant.loader import async_get_integration
 DOMAIN = "sberstack_ui"
 ROUTE = "sberstack"
 STATIC = "/sberstack_ui_static"
-MUSIC_DOMAINS = ("sboom_ha", "zvuk")
+PROVIDER_DOMAINS = ("sboom_ha", "zvuk", "sberhome", "sber_mqtt_bridge")
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type PanelEntry = ConfigEntry[frontend.Panel]
@@ -29,9 +29,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-def _music(hass: HomeAssistant) -> dict[str, bool]:
+def _modules(hass: HomeAssistant) -> dict[str, bool]:
     """Only public module flags belong in the panel configuration."""
-    return {name: bool(hass.config_entries.async_loaded_entries(name)) for name in MUSIC_DOMAINS}
+    return {name: bool(hass.config_entries.async_loaded_entries(name)) for name in PROVIDER_DOMAINS}
 
 
 def _owns_panel(hass: HomeAssistant, entry: PanelEntry) -> bool:
@@ -55,7 +55,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
             require_admin=False,
             config={
                 "version": version,
-                "music": flags,
+                "modules": flags,
                 "_panel_custom": {
                     "name": "sberstack-panel",
                     "module_url": f"{STATIC}/panel.js?v={version}",
@@ -66,7 +66,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
         )
         entry.runtime_data = hass.data[frontend.DATA_PANELS][ROUTE]
 
-    flags = _music(hass)
+    flags = _modules(hass)
     publish(flags, update=False)
     cards_url = f"{STATIC}/cards.js?v={version}"
     frontend.add_extra_js_url(hass, cards_url)
@@ -80,9 +80,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
     @callback
     def changed(_change: ConfigEntryChange, other: ConfigEntry) -> None:
         nonlocal flags
-        if other.domain not in MUSIC_DOMAINS or not _owns_panel(hass, entry):
+        if other.domain not in PROVIDER_DOMAINS or not _owns_panel(hass, entry):
             return
-        fresh = _music(hass)
+        fresh = _modules(hass)
         if fresh != flags:
             flags = fresh
             publish(flags, update=True)

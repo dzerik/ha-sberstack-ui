@@ -7,8 +7,12 @@ test('16 configurations, two roles', () => {
     for (const admin of [false, true]) {
       const ids = sections({
         admin,
-        music: { sboom_ha: Boolean(mask & 1), zvuk: Boolean(mask & 2) },
-        panels: { sberhome: mask & 4, 'sber-mqtt-bridge': mask & 8 },
+        modules: {
+          sboom_ha: Boolean(mask & 1),
+          zvuk: Boolean(mask & 2),
+          sberhome: Boolean(mask & 4),
+          sber_mqtt_bridge: Boolean(mask & 8),
+        },
       });
       assert.equal(ids.includes('music'), Boolean(mask & 3));
       assert.equal(ids.includes('home'), admin && Boolean(mask & 4));

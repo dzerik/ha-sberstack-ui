@@ -1,5 +1,5 @@
 const q = new URL(import.meta.url).search;
-const { html, css, base, define, LitElement, nothing, icon } = await import('./ui.js' + q);
+const { html, css, base, controls, define, LitElement, nothing, icon } = await import('./ui.js' + q);
 const { keyFor, title, tr, issue, validate } = await import('./card-config.js' + q);
 const { destinations, saveCard } = await import('./dashboard.js' + q);
 await import('./cards.js' + q);
@@ -26,7 +26,7 @@ define(
     static properties = {
       hass: { attribute: false },
       page: { attribute: false },
-      music: { attribute: false },
+      modules: { attribute: false },
       config: { state: true },
       stage: { state: true },
       loading: { state: true },
@@ -35,10 +35,15 @@ define(
     };
     static styles = [
       base,
+      controls,
       css`
         :host {
           container-type: inline-size;
           margin-block: 16px;
+        }
+        sberstack-tabs > div {
+          container-type: inline-size;
+          min-width: 0;
         }
         .grid {
           display: grid;
@@ -50,48 +55,6 @@ define(
           display: grid;
           gap: 12px;
           min-width: 0;
-        }
-        button,
-        select {
-          border: 1px solid var(--_line);
-          font: inherit;
-          background: var(--_surface);
-          color: inherit;
-          border-radius: 12px;
-          min-height: 44px;
-          padding: 10px 12px;
-          cursor: pointer;
-        }
-        button {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          justify-content: center;
-        }
-        button:disabled {
-          opacity: 0.6;
-          cursor: default;
-        }
-        .primary {
-          color: var(--text-primary-color, white);
-          background: var(--_accent);
-          font-weight: 550;
-        }
-        label {
-          font-size: 14px;
-          color: var(--_secondary);
-          display: grid;
-          gap: 5px;
-        }
-        select {
-          width: 100%;
-          min-width: 0;
-          color: var(--ss-text, var(--primary-text-color, #162d2c));
-        }
-        .actions {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
         }
         .box {
           min-width: 0;
@@ -117,13 +80,13 @@ define(
       return tr(this.hass, ru, en);
     }
     options() {
-      if (this.page === 'music' && !this.music?.sboom_ha) return ['player'];
+      if (this.page === 'music' && !this.modules?.sboom_ha) return ['player'];
       return groups[this.page] ?? [];
     }
     willUpdate() {
       const context = JSON.stringify([this.hass?.user?.id, this.hass?.user?.is_admin, this.page]);
       if (this.context !== context || !this.options().includes(this.kind)) {
-        this.opened = this.page === 'music';
+        this.opened = this.page !== 'overview';
         const keep = this.context === context;
         this.context = context;
         this.choose(this.options()[0], keep);
@@ -136,9 +99,15 @@ define(
       this.cancel();
     }
     choose(kind, keep = true) {
-      const entity = keep && this.page === 'music' ? this.config?.entity : null;
+      if (!keep) this.drafts = new Map();
+      else this.drafts.set(this.kind, this.config);
+      const next = { ...this.drafts.get(kind) };
+      if (this.page === 'music' && keep) {
+        if (this.config?.entity) next.entity = this.config.entity;
+        else delete next.entity;
+      }
       this.kind = kind;
-      this.edit(validate(kind, entity ? { entity } : {}));
+      this.edit(validate(kind, next));
     }
     edit(config) {
       this.cancel();
@@ -280,46 +249,46 @@ define(
           this.stage === 'choose'
             ? html`
                 ${this.picker(
-           this.t('Дашборд', 'Dashboard'),
-           this.dashboards.map((d) => [d.url_path, d.title || d.url_path]),
-           this.path,
-           (path) => this.load(path),
-         )}
+                  this.t('Дашборд', 'Dashboard'),
+                  this.dashboards.map((d) => [d.url_path, d.title || d.url_path]),
+                  this.path,
+                  (path) => this.load(path),
+                )}
                 ${this.original && !views.length ? this.t('Нет подходящих страниц', 'No editable views') : nothing}
                 ${
-           views.length
-             ? this.picker(
-                 this.t('Страница', 'View'),
-                 views.map(({ index: i }) => [
-                   i,
-                   this.original.views[i].title || this.t('Страница ', 'View ') + (i + 1),
-                 ]),
-                 this.view,
-                 (v) => {
-                   this.view = Number(v);
-                   this.section = null;
-                   this.requestUpdate();
-                 },
-               )
-             : nothing
-         }
+                  views.length
+                    ? this.picker(
+                        this.t('Страница', 'View'),
+                        views.map(({ index: i }) => [
+                          i,
+                          this.original.views[i].title || this.t('Страница ', 'View ') + (i + 1),
+                        ]),
+                        this.view,
+                        (v) => {
+                          this.view = Number(v);
+                          this.section = null;
+                          this.requestUpdate();
+                        },
+                      )
+                    : nothing
+                }
                 ${
-           dest?.sections
-             ? this.picker(
-                 this.t('Секция', 'Section'),
-                 dest.sections.map((i) => [
-                   i,
-                   this.original.views[this.view].sections[i].title ||
-                     this.t('Секция ', 'Section ') + (i + 1),
-                 ]),
-                 this.section,
-                 (v) => {
-                   this.section = Number(v);
-                   this.requestUpdate();
-                 },
-               )
-             : nothing
-         }
+                  dest?.sections
+                    ? this.picker(
+                        this.t('Секция', 'Section'),
+                        dest.sections.map((i) => [
+                          i,
+                          this.original.views[this.view].sections[i].title ||
+                            this.t('Секция ', 'Section ') + (i + 1),
+                        ]),
+                        this.section,
+                        (v) => {
+                          this.section = Number(v);
+                          this.requestUpdate();
+                        },
+                      )
+                    : nothing
+                }
               `
             : html`<sberstack-state
                 kind=${this.stage === 'saved' ? 'info' : 'error'}
@@ -345,24 +314,30 @@ define(
       this.editor.hass = h;
       this.editor.disabled = this.writing;
       const options = this.options();
-      return html`<div class="grid">
-          <div class="box">${this.card}</div>
-          <div class="tools">
-            ${
-              options.length > 1
-                ? this.picker(
-                    this.t('Блок', 'Block'),
-                    options.map((k) => [k, title(h, k)]),
-                    this.kind,
-                    (k) => this.choose(k),
-                  )
-                : nothing
-            }
-            ${this.editor}
-            ${h.user.is_admin && !this.stage ? html`<button class="primary" ?disabled=${!!issue(h, this.kind, this.config)} @click=${this.open}>${this.t('Добавить на дашборд', 'Add to dashboard')}</button>` : nothing}
+      const items = options.map((id) => ({
+        id,
+        label: id === 'music' ? this.t('Поиск', 'Search') : title(h, id),
+      }));
+      return html`<sberstack-tabs
+        .label=${this.t('Блок', 'Block')}
+        .items=${items}
+        .current=${this.kind}
+        .disabled=${this.loading}
+        @sberstack-tab=${(e) => {
+          if (e.target === e.currentTarget) this.choose(e.detail.id);
+        }}
+      >
+        <div slot=${this.kind}>
+          <div class="grid">
+            <div class="box">${this.card}</div>
+            <div class="tools">
+              ${this.editor}
+              ${h.user.is_admin && !this.stage ? html`<button class="primary" ?disabled=${!!issue(h, this.kind, this.config)} @click=${this.open}>${this.t('Добавить на дашборд', 'Add to dashboard')}</button>` : nothing}
+            </div>
           </div>
-        </div>
-        ${h.user.is_admin && this.stage ? this.destination() : nothing}`;
+          ${h.user.is_admin && this.stage ? this.destination() : nothing}
+        </div></sberstack-tabs
+      >`;
     }
   },
 );

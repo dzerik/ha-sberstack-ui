@@ -1,8 +1,22 @@
-export function sections({ admin, music = {}, panels = {} }) {
+// A loaded provider is a navigation hint. It does not grant permission to execute commands.
+export function modulesFor(hass, panel) {
+  const admin = hass.user?.is_admin === true;
+  const current = hass.panels?.sberstack;
+  if (!admin && (current?.require_admin || panel?.require_admin)) return {};
+  const flags = (current ?? panel)?.config?.modules ?? {};
+  return {
+    sboom_ha: flags.sboom_ha === true,
+    zvuk: flags.zvuk === true,
+    sberhome: admin && flags.sberhome === true,
+    sber_mqtt_bridge: admin && flags.sber_mqtt_bridge === true,
+  };
+}
+
+export function sections({ admin, modules = {} }) {
   const ids = ['overview'];
-  if (music.sboom_ha || music.zvuk) ids.push('music');
-  if (admin === true && panels.sberhome) ids.push('home');
-  if (admin === true && panels['sber-mqtt-bridge']) ids.push('bridge');
+  if (modules.sboom_ha === true || modules.zvuk === true) ids.push('music');
+  if (admin === true && modules.sberhome === true) ids.push('home');
+  if (admin === true && modules.sber_mqtt_bridge === true) ids.push('bridge');
   return ids;
 }
 // HA normally passes the part after /sberstack. Accept a full path on initial navigation too.

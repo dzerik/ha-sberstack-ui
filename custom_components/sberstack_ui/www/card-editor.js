@@ -1,5 +1,5 @@
 const q = new URL(import.meta.url).search;
-const { html, css, base, define, LitElement, nothing } = await import('./ui.js' + q);
+const { html, css, base, controls, define, LitElement, nothing } = await import('./ui.js' + q);
 const { tr, keyFor, choices, validate } = await import('./card-config.js' + q);
 
 define(
@@ -13,31 +13,13 @@ define(
     };
     static styles = [
       base,
+      controls,
       css`
         :host {
           display: grid;
           grid-template-columns: minmax(0, 1fr);
           gap: 14px;
           padding-block: 6px;
-        }
-        label {
-          font-size: 14px;
-          color: var(--_secondary);
-          display: grid;
-          gap: 5px;
-        }
-        select,
-        input {
-          display: block;
-          width: 100%;
-          min-width: 0;
-          min-height: 44px;
-          background: var(--_surface);
-          color: var(--ss-text, var(--primary-text-color, #162d2c));
-          font: inherit;
-          padding: 9px 12px;
-          border: 1px solid var(--_line);
-          border-radius: var(--_radius);
         }
         .check {
           display: flex;

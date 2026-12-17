@@ -80,7 +80,8 @@
         border-radius: 22px;
         box-shadow: 0 6px 16px #11342804;
       }
-      section:first-child {
+      section:first-child,
+      .wide {
         grid-column: 1/-1;
       }
       .heading {
@@ -158,14 +159,7 @@
         >SberStack UI
       </strong>
       <button type="button" aria-label="Сменить тему">
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true">
           <circle cx="10" cy="10" r="8" />
           <path d="M10 2a8 8 0 0 1 0 16Z" fill="currentColor" /></svg
         >Сменить тему
@@ -200,9 +194,31 @@
         <sberstack-state kind="empty" message="Очередь пуста"></sberstack-state>
         <sberstack-state kind="info" message="Звук подключён"></sberstack-state>
       </section>
+      <section class="wide">
+        <div class="heading">
+          <h2>Вложенные вкладки</h2>
+          <code>sberstack-tabs</code>
+        </div>
+        <sberstack-tabs id="level2" label="Инструменты" current="checks">
+          <sberstack-tabs slot="checks" id="level3" label="Проверки" current="devices">
+            <p slot="devices">Устройства доступны</p>
+            <p slot="rules">Новых замечаний нет</p>
+          </sberstack-tabs>
+          <p slot="log">Журнал пуст</p>
+        </sberstack-tabs>
+      </section>
     </main>
     <script type="module">
       import '../custom_components/sberstack_ui/www/ui.js?v=dev';
+      document.querySelector('#level2').items = [
+        { id: 'checks', label: 'Проверки' },
+        { id: 'log', label: 'Журнал' },
+      ];
+      document.querySelector('#level3').items = [
+        { id: 'devices', label: 'Устройства' },
+        { id: 'rules', label: 'Правила' },
+      ];
+      document.addEventListener('sberstack-tab', (event) => (event.target.current = event.detail.id));
       const nav = document.querySelector('sberstack-nav');
       nav.items = [
         { id: 'overview', label: 'Обзор' },
@@ -222,9 +238,7 @@
       ];
       document.querySelectorAll('sberstack-search').forEach((el, i) => {
         function filter(value) {
-          const matches = data[i].filter((text) =>
-            text.toLowerCase().includes(value.trim().toLowerCase()),
-          );
+          const matches = data[i].filter((text) => text.toLowerCase().includes(value.trim().toLowerCase()));
           el.nextElementSibling.textContent = matches.join('  /  ') || 'Ничего не найдено';
         }
         el.addEventListener('sberstack-query', (event) => filter(event.detail.value));
@@ -233,8 +247,7 @@
       const root = document.documentElement;
       document.querySelector('button').onclick = () => {
         const mode =
-          root.style.colorScheme ||
-          (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          root.style.colorScheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
         root.style.colorScheme = mode === 'dark' ? 'light' : 'dark';
       };
     </script>

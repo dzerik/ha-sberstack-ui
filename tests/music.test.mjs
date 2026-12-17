@@ -107,7 +107,7 @@ test('speaker shows paired devices and EQ only for the matching serial', async (
   const p = await music(t);
   await p.evaluate(() => {
     const orig = ha.callWS;
-    ha.panels.sberhome = {};
+    ha.panels.sberstack = { config: { modules: { sboom_ha: true, sberhome: true } } };
     entity('number.eq', 'Бас', 'sberhome', { min: -5, max: 5, step: 1 }, '2');
     ha.callWS = async (m) => {
       if (m.type === 'sboom/devices') return { devices: [{ entry_id: 'entry1', serial: 'one' }] };
@@ -156,6 +156,24 @@ test('ambiguous speakers never send music, unsupported controls are absent', asy
   await p.getByRole('alert').waitFor();
   assert.equal(await p.getByRole('button', { name: 'Пауза' }).count(), 0);
   assert.deepEqual(await p.evaluate(() => calls.map((x) => x.type)), ['config/entity_registry/get']);
+});
+
+test('music uses the shared search field and submits only an explicit request', async (t) => {
+  const p = await music(t);
+  await p.setViewportSize({ width: 320, height: 750 });
+  await p.evaluate(() => add('music', { entity: 'media_player.pair' }));
+  await p.getByRole('searchbox').waitFor();
+  const search = p.locator('sberstack-search');
+  assert.equal(await search.count(), 1);
+  const input = search.getByRole('searchbox');
+  const button = search.getByRole('button', { name: 'Найти' });
+  assert.ok(await button.isDisabled());
+  await input.fill('AC/DC');
+  assert.deepEqual(await p.evaluate(() => calls), []);
+  await button.click();
+  await p.getByText('Thunderstruck').waitFor();
+  assert.deepEqual(await p.evaluate(() => calls), [{ type: 'sboom/search', query: 'AC/DC', limit: 8 }]);
+  assert.ok(await search.evaluate((el) => el.scrollWidth <= el.clientWidth));
 });
 
 test('volume label stays on a single line at phone width', async (t) => {

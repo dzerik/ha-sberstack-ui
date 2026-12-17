@@ -32,19 +32,33 @@ async def test_panel(hass):
     expected = [f"/sberstack_ui_static/cards.js?v={version}"]
     assert resources() == expected
 
-    def music():
-        return hass.data[frontend.DATA_PANELS]["sberstack"].config["music"]
+    def modules():
+        return hass.data[frontend.DATA_PANELS]["sberstack"].config["modules"]
 
-    assert music() == {"sboom_ha": True, "zvuk": False}
+    assert modules() == {
+        "sboom_ha": True,
+        "zvuk": False,
+        "sberhome": False,
+        "sber_mqtt_bridge": False,
+    }
+    for domain in ("sberhome", "sber_mqtt_bridge"):
+        provider = MockConfigEntry(domain=domain)
+        provider.add_to_hass(hass)
+        provider.mock_state(hass, ConfigEntryState.LOADED)
+        await hass.async_block_till_done()
+        assert modules()[domain] is True
+        provider.mock_state(hass, ConfigEntryState.NOT_LOADED)
+        await hass.async_block_till_done()
+        assert modules()[domain] is False
     for speaker, live in ((one, True), (two, False)):
         speaker.mock_state(hass, ConfigEntryState.NOT_LOADED)
         await hass.async_block_till_done()
-        assert music()["sboom_ha"] is live
+        assert modules()["sboom_ha"] is live
     zvuk = MockConfigEntry(domain="zvuk")
     zvuk.add_to_hass(hass)
     zvuk.mock_state(hass, ConfigEntryState.LOADED)
     await hass.async_block_till_done()
-    assert music() == {"sboom_ha": False, "zvuk": True}
+    assert modules()["zvuk"] is True and not modules()["sboom_ha"]
     assert await hass.config_entries.async_unload(entry.entry_id)
     zvuk.mock_state(hass, ConfigEntryState.NOT_LOADED)
     await hass.async_block_till_done()
@@ -52,7 +66,7 @@ async def test_panel(hass):
     assert not resources()
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert resources() == expected
-    assert music() == {"sboom_ha": False, "zvuk": False}
+    assert not any(modules().values())
 
 
 async def test_foreign_route(hass):
