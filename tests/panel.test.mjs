@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gallery } from './browser.mjs';
+
+test('panel respects user, layout and keyboard', async (t) => {
+  const { page, errors } = await gallery(t);
+  await page.evaluate(async () => {
+    await import('/custom_components/sberstack_ui/www/panel.js?v=dev');
+    const el = document.createElement('sberstack-panel');
+    el.panel = { config: { music: { sboom_ha: true, zvuk: true } } };
+    el.route = { path: '/bridge' };
+    el.hass = {
+      user: { id: 'a', is_admin: true },
+      language: 'ru',
+      panels: { sberhome: {}, 'sber-mqtt-bridge': {}, sboom: {} },
+    };
+    document.body.replaceChildren(el);
+    await el.updateComplete;
+  });
+  assert.equal(await page.locator('a[href="/sber-mqtt-bridge"]').count(), 1);
+  await page.evaluate(async () => {
+    const el = document.querySelector('sberstack-panel');
+    el.hass = { ...el.hass, user: { id: 'b', is_admin: false } };
+    await el.updateComplete;
+  });
+  assert.equal(await page.locator('a[href*="bridge"],a[href*="home"]').count(), 0);
+  assert.equal(await page.locator('a[href="/sboom"]').count(), 1);
+  const links = page.getByRole('navigation').getByRole('link');
+  await links.first().focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await links.nth(1).evaluate((a) => a.matches(':focus')), true);
+  for (const colorScheme of ['light', 'dark'])
+    for (const width of [320, 360, 450, 1280]) {
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width, height: 720 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+  assert.deepEqual(errors, []);
+});
+
+test('only active modules produce links and a new user starts with an empty filter', async (t) => {
+  const { page, errors } = await gallery(t);
+  await page.evaluate(async () => {
+    await import('/custom_components/sberstack_ui/www/panel.js?v=dev');
+    const el = document.createElement('sberstack-panel');
+    el.panel = { config: { music: {} } };
+    el.route = { path: '/' };
+    el.hass = { user: { id: 'admin', is_admin: true }, language: 'ru', panels: {} };
+    document.body.replaceChildren(el);
+    await el.updateComplete;
+  });
+  const panel = page.locator('sberstack-panel');
+  assert.equal(await panel.locator('a[href="/config/integrations"]').count(), 1);
+  assert.equal(await panel.locator('a[href="/sboom"]').count(), 0);
+  await panel.evaluate(async (el) => {
+    el.hass = {
+      ...el.hass,
+      panels: {
+        sberstack: { config: { music: { zvuk: true } } },
+        sberhome: {},
+        'sber-mqtt-bridge': {},
+      },
+    };
+    await el.updateComplete;
+  });
+  const search = panel.getByRole('searchbox');
+  await search.fill('мост');
+  assert.equal(await panel.locator('article a[href="/sberstack/home"]').count(), 0);
+  assert.equal(await panel.locator('article a[href="/sberstack/bridge"]').count(), 1);
+  await panel.evaluate(async (el) => {
+    el.hass = { ...el.hass, user: { id: 'other', is_admin: true } };
+    await el.updateComplete;
+  });
+  assert.equal(await search.inputValue(), '');
+  await panel.evaluate(async (el) => {
+    el.route = { path: '/music' };
+    await el.updateComplete;
+  });
+  assert.match(await panel.getByRole('status').innerText(), /Zvuk/);
+  assert.equal(await panel.locator('a[href="/sboom"]').count(), 0);
+  await panel.evaluate(async (el) => {
+    el.hass = { ...el.hass, user: { id: 'guest', is_admin: false }, panels: {} };
+    await el.updateComplete;
+  });
+  assert.equal(await panel.locator('article a').count(), 0);
+  assert.deepEqual(errors, []);
+});
