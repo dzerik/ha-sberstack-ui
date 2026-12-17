@@ -67,3 +67,23 @@ test('rejects invalid targets and renders values as plain text', async (t) => {
   assert.equal(await p.locator('img').count(), 0);
   assert.equal(await p.getByText('media_player.missing', { exact: false }).count(), 1);
 });
+
+test('editor target tracks external reconfiguration after a manual selection', async (t) => {
+  const p = await setup(t);
+  await p.evaluate(() => {
+    for (const name of ['a', 'b', 'c']) entity('media_player.' + name, name, 'sboom_ha');
+    window.editor = customElements.get('sberstack-player').getConfigElement();
+    editor.setConfig({ entity: 'media_player.a' });
+    editor.hass = ha;
+    document.body.append(editor);
+  });
+  const target = p.getByLabel('Сущность');
+  await target.selectOption('media_player.b');
+  for (const id of ['media_player.c', 'media_player.b']) {
+    await p.evaluate(async (id) => {
+      editor.setConfig({ entity: id });
+      await editor.updateComplete;
+    }, id);
+    assert.equal(await target.inputValue(), id);
+  }
+});

@@ -30,6 +30,7 @@ define(
       config: { state: true },
       stage: { state: true },
       loading: { state: true },
+      writing: { state: true },
       opened: { state: true },
     };
     static styles = [
@@ -127,7 +128,8 @@ define(
         this.context = context;
         this.choose(this.options()[0], keep);
       }
-      if (this.config && issue(this.hass, this.kind, this.config)) this.cancel();
+      if (this.config && !this.writing && this.stage === 'choose' && issue(this.hass, this.kind, this.config))
+        this.cancel();
     }
     disconnectedCallback() {
       super.disconnectedCallback();
@@ -153,6 +155,7 @@ define(
       this.card.setConfig(config);
     }
     cancel() {
+      this.writing = false;
       this.token = {};
       this.loading = false;
       this.stage = null;
@@ -167,7 +170,7 @@ define(
         this.isConnected &&
         this.token === token &&
         this.hass.user?.is_admin === true &&
-        !issue(this.hass, this.kind, this.config)
+        (this.writing || !issue(this.hass, this.kind, this.config))
       );
     }
     async open() {
@@ -228,8 +231,14 @@ define(
           section: this.section,
           card: portable(this.kind, this.config),
           active: () => this.valid(token),
+          onWrite: () => {
+            this.writing = true;
+          },
         });
-        if (this.valid(token)) this.stage = result;
+        if (this.valid(token)) {
+          this.writing = false;
+          this.stage = result;
+        }
       } catch {
         if (this.valid(token)) this.stage = 'error';
       } finally {
@@ -268,57 +277,58 @@ define(
       };
       return html`<div class="add">
         ${
-   this.stage === 'choose'
-     ? html`
-         ${this.picker(
-   this.t('Дашборд', 'Dashboard'),
-   this.dashboards.map((d) => [d.url_path, d.title || d.url_path]),
-   this.path,
-   (path) => this.load(path),
- )}
-         ${this.original && !views.length ? this.t('Нет подходящих страниц', 'No editable views') : nothing}
-         ${
-   views.length
-     ? this.picker(
-         this.t('Страница', 'View'),
-         views.map(({ index: i }) => [
-           i,
-           this.original.views[i].title || this.t('Страница ', 'View ') + (i + 1),
-         ]),
-         this.view,
-         (v) => {
-           this.view = Number(v);
-           this.section = null;
-           this.requestUpdate();
-         },
-       )
-     : nothing
- }
-         ${
-   dest?.sections
-     ? this.picker(
-         this.t('Секция', 'Section'),
-         dest.sections.map((i) => [
-           i,
-           this.original.views[this.view].sections[i].title || this.t('Секция ', 'Section ') + (i + 1),
-         ]),
-         this.section,
-         (v) => {
-           this.section = Number(v);
-           this.requestUpdate();
-         },
-       )
-     : nothing
- }
-       `
-     : html`<sberstack-state
-         kind=${this.stage === 'saved' ? 'info' : 'error'}
-         .message=${messages[this.stage]}
-       ></sberstack-state>`
- }
+          this.stage === 'choose'
+            ? html`
+                ${this.picker(
+           this.t('Дашборд', 'Dashboard'),
+           this.dashboards.map((d) => [d.url_path, d.title || d.url_path]),
+           this.path,
+           (path) => this.load(path),
+         )}
+                ${this.original && !views.length ? this.t('Нет подходящих страниц', 'No editable views') : nothing}
+                ${
+           views.length
+             ? this.picker(
+                 this.t('Страница', 'View'),
+                 views.map(({ index: i }) => [
+                   i,
+                   this.original.views[i].title || this.t('Страница ', 'View ') + (i + 1),
+                 ]),
+                 this.view,
+                 (v) => {
+                   this.view = Number(v);
+                   this.section = null;
+                   this.requestUpdate();
+                 },
+               )
+             : nothing
+         }
+                ${
+           dest?.sections
+             ? this.picker(
+                 this.t('Секция', 'Section'),
+                 dest.sections.map((i) => [
+                   i,
+                   this.original.views[this.view].sections[i].title ||
+                     this.t('Секция ', 'Section ') + (i + 1),
+                 ]),
+                 this.section,
+                 (v) => {
+                   this.section = Number(v);
+                   this.requestUpdate();
+                 },
+               )
+             : nothing
+         }
+              `
+            : html`<sberstack-state
+                kind=${this.stage === 'saved' ? 'info' : 'error'}
+                .message=${messages[this.stage]}
+              ></sberstack-state>`
+        }
         <div class="actions">
           ${this.stage === 'choose' ? html`<button class="primary" ?disabled=${!this.ready} @click=${this.save}>${this.t('Сохранить', 'Save')}</button>` : nothing}
-          <button @click=${this.cancel}>
+          <button ?disabled=${this.writing} @click=${this.cancel}>
             ${this.stage === 'saved' ? this.t('Готово', 'Done') : this.t('Отмена', 'Cancel')}
           </button>
         </div>
@@ -333,20 +343,21 @@ define(
         </button>`;
       this.card.hass = h;
       this.editor.hass = h;
+      this.editor.disabled = this.writing;
       const options = this.options();
       return html`<div class="grid">
           <div class="box">${this.card}</div>
           <div class="tools">
             ${
-   options.length > 1
-     ? this.picker(
-         this.t('Блок', 'Block'),
-         options.map((k) => [k, title(h, k)]),
-         this.kind,
-         (k) => this.choose(k),
-       )
-     : nothing
- }
+              options.length > 1
+                ? this.picker(
+                    this.t('Блок', 'Block'),
+                    options.map((k) => [k, title(h, k)]),
+                    this.kind,
+                    (k) => this.choose(k),
+                  )
+                : nothing
+            }
             ${this.editor}
             ${h.user.is_admin && !this.stage ? html`<button class="primary" ?disabled=${!!issue(h, this.kind, this.config)} @click=${this.open}>${this.t('Добавить на дашборд', 'Add to dashboard')}</button>` : nothing}
           </div>

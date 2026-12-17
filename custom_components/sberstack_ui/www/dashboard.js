@@ -30,12 +30,13 @@ export function appendCard(config, viewIndex, sectionIndex, card) {
   (container.cards ??= []).push(structuredClone(card));
   return next;
 }
-export async function saveCard({ hass, path, original, view, section, card, active }) {
+export async function saveCard({ hass, path, original, view, section, card, active, onWrite }) {
   const read = () => hass.callWS({ type: 'lovelace/config', url_path: path, force: true });
   const current = await read();
   if (!active()) return 'cancelled';
   if (JSON.stringify(current) !== JSON.stringify(original)) return 'conflict';
   const config = appendCard(current, view, section, card);
+  onWrite();
   try {
     await hass.callWS({ type: 'lovelace/config/save', url_path: path, config });
   } catch {

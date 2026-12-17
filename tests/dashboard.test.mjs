@@ -119,3 +119,29 @@ test('cancel, stale copy and admin loss never save. Switching music block preser
   assert.equal(await p.getByRole('button', { name: 'Сохранить' }).count(), 0);
   assert.deepEqual(await writes(p), []);
 });
+
+test('pending write locks cancellation and editing through verification, sends one request', async (t) => {
+  const p = await preview(t);
+  await choose(p);
+  await p.evaluate(() => {
+    const base = ha.callWS;
+    ha.callWS = async (m) => {
+      const result = await base(m);
+      if (m.type === 'lovelace/config/save') await new Promise((r) => (window.deliver = r));
+      else if (window.deliver && m.type === 'lovelace/config') await new Promise((r) => (window.verify = r));
+      return result;
+    };
+  });
+  await p.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await p.waitForFunction(() => window.deliver);
+  const cancel = p.getByText('Отмена', { exact: true });
+  assert.ok(await cancel.isDisabled());
+  assert.ok(await p.getByLabel('Название').isDisabled());
+  assert.ok(await p.getByLabel('Блок').isDisabled());
+  await p.evaluate(() => deliver());
+  await p.waitForFunction(() => window.verify);
+  assert.ok(await cancel.isDisabled());
+  await p.evaluate(() => verify());
+  await p.getByText('Карточка добавлена').waitFor();
+  assert.equal((await writes(p)).length, 1);
+});

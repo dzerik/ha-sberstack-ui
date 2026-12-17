@@ -5,7 +5,12 @@ const { tr, keyFor, choices, validate } = await import('./card-config.js' + q);
 define(
   'sberstack-card-editor',
   class extends LitElement {
-    static properties = { hass: { attribute: false }, config: { state: true }, kind: { attribute: false } };
+    static properties = {
+      hass: { attribute: false },
+      config: { state: true },
+      kind: { attribute: false },
+      disabled: { type: Boolean },
+    };
     static styles = [
       base,
       css`
@@ -49,7 +54,13 @@ define(
     setConfig(config) {
       this.config = validate(this.kind, config);
     }
+    updated() {
+      // Browser selection can diverge from option attributes after manual edits.
+      const select = this.renderRoot.querySelector('select');
+      if (select) select.value = this.config[keyFor(this.kind)] ?? '';
+    }
     change(field, value) {
+      if (this.disabled) return;
       const config = { ...this.config, [field]: value };
       if (!value) delete config[field];
       this.config = config;
@@ -66,22 +77,26 @@ define(
       const label = key === 'area' ? tr(h, 'Комната', 'Room') : tr(h, 'Сущность', 'Entity');
       return html`
         ${
-   key
-     ? html`<label
-         >${label}<select @change=${(e) => this.change(key, e.target.value)}>
-           <option value="" ?selected=${!id}>${tr(h, 'Выберите из списка', 'Choose a target')}</option>
-           ${id && !options.some(([value]) => id === value) ? html`<option selected value=${id}>${id} · ${tr(h, 'Недоступно', 'Unavailable')}</option>` : nothing}
-           ${options.map(([value, name]) => html`<option value=${value} ?selected=${id === value}>${name} · ${value}</option>`)}
-         </select></label
-       >`
-     : nothing
- }
+          key
+            ? html`<label
+                >${label}<select
+                  ?disabled=${this.disabled}
+                  @change=${(e) => this.change(key, e.target.value)}
+                >
+                  <option value="" ?selected=${!id}>${tr(h, 'Выберите из списка', 'Choose a target')}</option>
+                  ${id && !options.some(([value]) => id === value) ? html`<option selected value=${id}>${id} · ${tr(h, 'Недоступно', 'Unavailable')}</option>` : nothing}
+                  ${options.map(([value, name]) => html`<option value=${value} ?selected=${id === value}>${name} · ${value}</option>`)}
+                </select></label
+              >`
+            : nothing
+        }
         <label
           >${tr(h, 'Название', 'Name')}<input
+            ?disabled=${this.disabled}
             .value=${c.name ?? ''}
             @input=${(e) => this.change('name', e.target.value)}
         /></label>
-        ${k === 'player' ? html`<label class="check"><input type="checkbox" .checked=${!!c.compact} @change=${(e) => this.change('compact', e.target.checked)} />${tr(h, 'Компактный вид', 'Compact view')}</label>` : nothing}
+        ${k === 'player' ? html`<label class="check"><input ?disabled=${this.disabled} type="checkbox" .checked=${!!c.compact} @change=${(e) => this.change('compact', e.target.checked)} />${tr(h, 'Компактный вид', 'Compact view')}</label>` : nothing}
       `;
     }
   },
