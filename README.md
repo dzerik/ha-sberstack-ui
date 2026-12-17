@@ -43,6 +43,7 @@ npm test
 Для браузерных тестов нужен Chromium версии, соответствующей Playwright из `package-lock.json`. При наличии этой версии в кэше шаг установки браузера можно пропустить. Проверки интерфейса выполняются без подключения к домашнему HA.
 
 - [Архитектура и мажорный переход](docs/superpowers/specs/2026-12-17-sberstack-ui-design.md)
+- [Девять карточек SberStack Cards в проекте 1.0](docs/superpowers/specs/2026-12-17-sberstack-ui-design.md#sberstack-cards) и [план реализации](docs/superpowers/plans/2026-12-17-sberstack-cards.md)
 - [Общие компоненты и их интерфейсы](docs/ui-kit.md)
 - [План первой панели и локальной галереи](docs/superpowers/plans/2026-12-17-sberstack-ui-foundation.md)
 - [История проекта](CHANGELOG.md)
