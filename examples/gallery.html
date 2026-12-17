@@ -194,6 +194,32 @@
         <sberstack-state kind="empty" message="Очередь пуста"></sberstack-state>
         <sberstack-state kind="info" message="Звук подключён"></sberstack-state>
       </section>
+      <section>
+        <div class="heading">
+          <h2>Подключения</h2>
+          <code>sberstack-connection</code>
+        </div>
+        <sberstack-connection label="Дом" status="Подключён" online></sberstack-connection>
+        <sberstack-connection
+          label="MQTT"
+          status="Нет связи"
+          detail="Последнее обновление в 12:45"
+        ></sberstack-connection>
+        <p>Проверка подтверждения и уведомления на демонстрационных данных.</p>
+        <sberstack-confirm
+          label="Проверить подключение"
+          target="Мост"
+          message="Показать пример результата проверки?"
+        ></sberstack-confirm>
+        <sberstack-toast></sberstack-toast>
+      </section>
+      <section class="wide">
+        <div class="heading">
+          <h2>Данные проверки</h2>
+          <code>sberstack-json-block</code>
+        </div>
+        <sberstack-json-block label="Устройства"></sberstack-json-block>
+      </section>
       <section class="wide">
         <div class="heading">
           <h2>Вложенные вкладки</h2>
@@ -219,6 +245,12 @@
         { id: 'rules', label: 'Правила' },
       ];
       document.addEventListener('sberstack-tab', (event) => (event.target.current = event.detail.id));
+      document.querySelector('sberstack-json-block').value = ['Гостиная', 'Спальня', 'Кухня', 'Кабинет'].map(
+        (room, i) => ({ room, online: i !== 3 }),
+      );
+      document.addEventListener('sberstack-confirm', () =>
+        document.querySelector('sberstack-toast').show('Проверка завершена', 'success'),
+      );
       const nav = document.querySelector('sberstack-nav');
       nav.items = [
         { id: 'overview', label: 'Обзор' },

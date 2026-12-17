@@ -1,6 +1,6 @@
 // All components in a panel use the same local, versioned copy of Lit.
 const query = new URL(import.meta.url).search;
-export const { LitElement, html, css, nothing } = await import('./vendor/lit.js' + query);
+export const { LitElement, html, css, nothing, svg, unsafeCSS } = await import('./vendor/lit.js' + query);
 
 export function define(tag, ctor) {
   if (!customElements.get(tag)) customElements.define(tag, ctor);
@@ -181,6 +181,9 @@ const navigation = css`
     cursor: default;
   }
 `;
+
+const { registerKit } = await import('./kit.js' + query);
+registerKit({ LitElement, html, css, nothing, base, controls, define, icon });
 
 define(
   'sberstack-tabs',

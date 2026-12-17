@@ -68,7 +68,8 @@ test('registry opens offline, filters by project and query, exposes source and e
   await page.goto(pathToFileURL('docs/ui-registry.html').href);
   const filter = page.getByRole('searchbox');
   await filter.fill('toast');
-  assert.equal(await page.locator('[data-tag]:visible').count(), 3);
+  assert.equal(await page.locator('[data-tag]:visible').count(), 4);
+  assert.equal(await page.locator('[data-tag="sberstack-toast"]:visible').count(), 1);
   await page.getByLabel('Проект', { exact: true }).selectOption('mqtt');
   assert.equal(await page.locator('[data-tag]:visible').count(), 1);
   await page.getByText('sber-toast', { exact: true }).click();
