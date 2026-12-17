@@ -21,6 +21,17 @@ async def test_panel(hass):
     await hass.async_block_till_done()
     entry = result["result"]
 
+    def resources():
+        return [
+            url
+            for url in hass.data[frontend.DATA_EXTRA_MODULE_URL].urls
+            if url.startswith("/sberstack_ui_static/cards.js?v=")
+        ]
+
+    version = hass.data[frontend.DATA_PANELS]["sberstack"].config["version"]
+    expected = [f"/sberstack_ui_static/cards.js?v={version}"]
+    assert resources() == expected
+
     def music():
         return hass.data[frontend.DATA_PANELS]["sberstack"].config["music"]
 
@@ -38,7 +49,9 @@ async def test_panel(hass):
     zvuk.mock_state(hass, ConfigEntryState.NOT_LOADED)
     await hass.async_block_till_done()
     assert not frontend.async_panel_exists(hass, "sberstack")
+    assert not resources()
     assert await hass.config_entries.async_setup(entry.entry_id)
+    assert resources() == expected
     assert music() == {"sboom_ha": False, "zvuk": False}
 
 

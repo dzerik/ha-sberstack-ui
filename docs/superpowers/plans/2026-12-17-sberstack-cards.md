@@ -30,11 +30,11 @@
 
 Целевые типы Lovelace имеют префикс `custom:sberstack-` и суффикс `player`, `lyrics`, `music`, `speaker`, `device`, `room`, `scenario`, `bridge` или `overview`. Для передачи на дашборд панель и карточка используют одну схему полей.
 
-### 1. Ресурс и редактор
+### Task 1. Ресурс и редактор
 
 Изменить `custom_components/sberstack_ui/__init__.py` и `tests/test_panel.py`. Создать `www/cards.js`, `www/card-config.js`, `www/card-editor.js`, `tests/cards.test.mjs`. Использовать `define(tag, ctor)` из `www/ui.js` и `gallery(t)` из `tests/browser.mjs`. Реестр `kinds` содержит ключи без префикса.
 
-- [ ] В тесте HA проверить появление ровно одного `cards.js?v=` и удаление при выгрузке. В браузере вызвать модуль до панели и повторить с другой строкой запроса.
+- [x] В тесте HA проверить появление ровно одного `cards.js?v=` и удаление при выгрузке. В браузере вызвать модуль до панели и повторить с другой строкой запроса.
 
 ```js
 const types = await page.evaluate(async () => {
@@ -47,8 +47,8 @@ assert.equal(types.length, 9);
 assert.equal(new Set(types).size, 9);
 ```
 
-- [ ] Запустить `node --test tests/cards.test.mjs` и `.venv/bin/python -m pytest -q`. До реализации отсутствуют модуль и регистрация.
-- [ ] После успешной регистрации панели добавить модуль и привязать удаление к записи HA.
+- [x] Запустить `node --test tests/cards.test.mjs` и `.venv/bin/python -m pytest -q`. До реализации отсутствуют модуль и регистрация.
+- [x] После успешной регистрации панели добавить модуль и привязать удаление к записи HA.
 
 ```py
 url = f"{STATIC}/cards.js?v={version}"
@@ -56,7 +56,7 @@ frontend.add_extra_js_url(hass, url)
 entry.async_on_unload(callback(lambda: frontend.remove_extra_js_url(hass, url)))
 ```
 
-- [ ] Реализовать `getStubConfig`, `getConfigElement`, `setConfig`, `hass` и `getCardSize`. Для каждого типа нужен отдельный конструктор, а визуальный редактор общий. Передавать наружу копию конфигурации с изменённым полем. Сохранять пользовательские ключи, в том числе `grid_options`.
+- [x] Реализовать `getStubConfig`, `getConfigElement`, `setConfig`, `hass` и `getCardSize`. Для каждого типа нужен отдельный конструктор, а визуальный редактор общий. Передавать наружу копию конфигурации с изменённым полем. Сохранять пользовательские ключи, в том числе `grid_options`.
 
 ```js
 const tag = 'sberstack-' + kind;
@@ -66,9 +66,9 @@ if (!window.customCards.some(item => item.type === tag))
   window.customCards.push({ type: tag, name: 'SberStack · ' + title, preview: true });
 ```
 
-- [ ] Проверить `config-changed` при выборе цели и заголовка, сохранение недоступной цели и повторную настройку интеграции. Запустить оба набора тестов и сделать `git commit -m "feat: зарегистрировать карточки SberStack и общий редактор"`.
+- [x] Проверить `config-changed` при выборе цели и заголовка, сохранение недоступной цели и повторную настройку интеграции. Запустить оба набора тестов и сделать `git commit -m "feat: зарегистрировать карточки SberStack и общий редактор"`.
 
-### 2. Музыка и управление
+### Task 2. Музыка и управление
 
 Создать `www/music.js` и `tests/music.test.mjs`. Использовать элемент Lit с входами `hass` и `config` из карточек и панели. `player` показывает обложку, исполнителя, транспорт, прогресс и громкость. `lyrics` подсвечивает текст, `music` ищет и запускает трек, `speaker` показывает доступные настройки колонки.
 
@@ -90,7 +90,7 @@ const results = await hass.callWS({ type: 'sboom/search', query, limit: 8 });
 
 - [ ] Проверить ошибки, скрытие неподдерживаемых команд и отсутствие самопроизвольного воспроизведения. Запустить `npm test` и сделать `git commit -m "feat: добавить музыкальные карточки и управление колонкой"`.
 
-### 3. Устройства, сцены и мост
+### Task 3. Устройства, сцены и мост
 
 Создать `www/home.js` и `tests/home.test.mjs`. Использовать текущие `hass.states`, `hass.entities`, `hass.devices` и `hass.areas`. Выбор комнаты использует `area_id` сущности с приоритетом над площадкой устройства. `overview` показывает доступные модули, `bridge` — датчики моста, `scenario` вызывает выбранную кнопку по подтверждению, `device` и `room` открывают управление выбранной сущностью.
 
@@ -111,7 +111,7 @@ await hass.callService('button', 'press', { entity_id: entityId });
 
 - [ ] Запустить `npm test` и сделать `git commit -m "feat: добавить карточки дома, сценариев и диагностики"`.
 
-### 4. Панель и добавление на дашборд
+### Task 4. Панель и добавление на дашборд
 
 Изменить `www/panel.js` и `README.md`. Создать `www/dashboard.js`, `tests/dashboard.test.mjs`. Чистая функция `appendCard(config, viewIndex, sectionIndex, card)` возвращает новый документ. Пользователь выбирает доступный дашборд в режиме хранения HA, страницу и секцию. Для обычной страницы секция не нужна.
 

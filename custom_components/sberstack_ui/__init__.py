@@ -68,6 +68,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: PanelEntry) -> bool:
 
     flags = _music(hass)
     publish(flags, update=False)
+    cards_url = f"{STATIC}/cards.js?v={version}"
+    frontend.add_extra_js_url(hass, cards_url)
+
+    @callback
+    def remove_cards() -> None:
+        frontend.remove_extra_js_url(hass, cards_url)
+
+    entry.async_on_unload(remove_cards)
 
     @callback
     def changed(_change: ConfigEntryChange, other: ConfigEntry) -> None:

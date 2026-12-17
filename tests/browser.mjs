@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import { readFile } from 'node:fs/promises';
 
-export async function gallery(t) {
+export async function gallery(t, { blank = false } = {}) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
@@ -10,6 +10,9 @@ export async function gallery(t) {
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    if (blank && url.href === 'http://ui.test/') {
+      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' });
+    }
     if (
       url.origin !== 'http://ui.test' ||
       !/^\/(examples\/gallery\.html|custom_components\/sberstack_ui\/www\/[\w/.-]+\.js)$/.test(path)
@@ -20,7 +23,7 @@ export async function gallery(t) {
     return route.fulfill({ body, contentType: path.endsWith('.js') ? 'text/javascript' : 'text/html' });
   });
   page.setDefaultTimeout(4000);
-  await page.goto('http://ui.test/examples/gallery.html');
+  await page.goto(blank ? 'http://ui.test/' : 'http://ui.test/examples/gallery.html');
 
   return { page, errors };
 }

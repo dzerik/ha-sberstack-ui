@@ -1,0 +1,75 @@
+const q = new URL(import.meta.url).search;
+const { html, css, base, define, LitElement, nothing } = await import('./ui.js' + q);
+const { kinds, title, issue, validate } = await import('./card-config.js' + q);
+await import('./card-editor.js' + q);
+
+class StackCard extends LitElement {
+  static properties = { hass: { attribute: false }, config: { state: true } };
+  static styles = [
+    base,
+    css`
+      ha-card {
+        display: block;
+        background: var(--_surface);
+        border-radius: var(--ha-card-border-radius, var(--_radius));
+        overflow: hidden;
+      }
+      .body {
+        padding: 18px;
+      }
+      h2 {
+        margin: 0 0 12px;
+        font-size: 19px;
+        line-height: 1.3;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+    `,
+  ];
+  static getStubConfig() {
+    return {};
+  }
+  static getConfigElement() {
+    const editor = document.createElement('sberstack-card-editor');
+    editor.kind = this.kind;
+    return editor;
+  }
+  setConfig(config) {
+    this.config = validate(this.constructor.kind, config);
+  }
+  getCardSize() {
+    return this.config?.compact ? 2 : 4;
+  }
+  render() {
+    const { hass, config } = this;
+    if (!hass || !config) return nothing;
+    const kind = this.constructor.kind;
+    const message = issue(hass, kind, config);
+    return html`<ha-card
+      ><div class="body">
+        <h2>${config.name || title(hass, kind)}</h2>
+        ${message ? html`<sberstack-state .message=${message}></sberstack-state>` : this.content(kind)}
+      </div></ha-card
+    >`;
+  }
+  content() {
+    return nothing;
+  }
+}
+window.customCards ??= [];
+for (const kind of Object.keys(kinds)) {
+  const tag = 'sberstack-' + kind;
+  define(
+    tag,
+    class extends StackCard {
+      static kind = kind;
+    },
+  );
+  if (!window.customCards.some((card) => card.type === tag)) {
+    window.customCards.push({
+      type: tag,
+      name: 'SberStack · ' + title({ language: document.documentElement.lang || navigator.language }, kind),
+      preview: true,
+    });
+  }
+}
