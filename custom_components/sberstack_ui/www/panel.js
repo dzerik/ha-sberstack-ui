@@ -47,10 +47,14 @@ const texts = {
 };
 const details = { music: 'tracks', home: 'import', bridge: 'export' };
 
-function viewFor(host) {
+function viewFor(host, navigated) {
   const { hass, panel, route } = host;
   const admin = hass.user.is_admin === true;
-  const music = hass.panels?.sberstack?.config?.music ?? panel?.config?.music ?? {};
+  // On user changes the old list of panels can outlive the previous user.
+  if (!admin && (hass.panels?.sberstack?.require_admin || panel?.require_admin)) return null;
+  const flags = hass.panels?.sberstack?.config?.music ?? panel?.config?.music ?? {};
+  const sb = hass.panels?.sboom;
+  const music = sb?.require_admin && !admin ? { ...flags, sboom_ha: false } : flags;
   const ids = sections({ admin, music, panels: hass.panels });
   const t = texts[hass.language?.split('-')[0]] ?? texts.en;
   const path = route?.path ?? '';
@@ -62,7 +66,11 @@ function viewFor(host) {
     /* Optional preference */
   }
   const current = selectPage(ids, path, saved);
-  if (saved !== current && path.split(/[?#]/)[0].split('/').filter(Boolean).at(-1) === current) {
+  if (
+    navigated &&
+    saved !== current &&
+    path.split(/[?#]/)[0].split('/').filter(Boolean).at(-1) === current
+  ) {
     try {
       localStorage.setItem(key, current);
     } catch {
@@ -206,7 +214,12 @@ define(
     ];
 
     willUpdate(changed) {
-      if (changed.has('hass') && changed.get('hass')?.user?.id !== this.hass?.user?.id) this.query = '';
+      const userChanged = changed.has('hass') && changed.get('hass')?.user?.id !== this.hass?.user?.id;
+      if (userChanged) this.query = '';
+      const navigated = changed.has('route') && changed.get('route')?.path !== this.route?.path;
+      this._view = this.hass?.user?.id
+        ? viewFor(this, navigated || (userChanged && !changed.get('hass')?.user))
+        : null;
     }
 
     _link(id, href, title, description) {
@@ -224,34 +237,34 @@ define(
         .slice(1)
         .filter((item) => item.label.toLowerCase().includes((this.query ?? '').trim().toLowerCase()));
       return html` ${
-        items.length > 1
-          ? html`<sberstack-search
-              .label=${t.search}
-              .value=${this.query}
-              @sberstack-query=${(event) => {
-          this.query = event.detail.value;
-        }}
-            ></sberstack-search>`
-          : nothing
-      }
+          items.length > 1
+            ? html`<sberstack-search
+                .label=${t.search}
+                .value=${this.query}
+                @sberstack-query=${(event) => {
+                this.query = event.detail.value;
+              }}
+              ></sberstack-search>`
+            : nothing
+        }
         <div class="list">
           ${matches.map((i) => this._link(i.id, '/sberstack/' + i.id, i.label, t[details[i.id]]))}
           ${
-          matches.length
-            ? nothing
-            : html`<sberstack-state
-                kind="empty"
-                .message=${items.length > 1 ? t.miss : admin ? t.supported : t.none}
-              ></sberstack-state>`
-        }
+            matches.length
+              ? nothing
+              : html`<sberstack-state
+                  kind="empty"
+                  .message=${items.length > 1 ? t.miss : admin ? t.supported : t.none}
+                ></sberstack-state>`
+          }
         </div>
         ${
-        admin
-          ? html`<a class="settings" href="/config/integrations">
-              ${items.length > 1 ? t.settings : t.add}${icon('arrow')}</a
-            >`
-          : nothing
-      }`;
+          admin
+            ? html`<a class="settings" href="/config/integrations">
+                ${items.length > 1 ? t.settings : t.add}${icon('arrow')}</a
+              >`
+            : nothing
+        }`;
     }
 
     _section(view) {
@@ -271,8 +284,8 @@ define(
     }
 
     render() {
-      if (!this.hass?.user?.id) return nothing;
-      const view = viewFor(this);
+      const view = this._view;
+      if (!view) return nothing;
       const { current, items, t } = view;
       return html`<header>
           <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>

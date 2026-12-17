@@ -85,3 +85,61 @@ test('only active modules produce links and a new user starts with an empty filt
   assert.equal(await panel.locator('article a').count(), 0);
   assert.deepEqual(errors, []);
 });
+
+test('admin-only SBoom and SberStack routes are hidden during user changes', async (t) => {
+  const { page, errors } = await gallery(t);
+  await page.evaluate(async () => {
+    await import('/custom_components/sberstack_ui/www/panel.js?v=dev');
+    const el = document.createElement('sberstack-panel');
+    el.panel = { config: { music: { sboom_ha: true, zvuk: true } } };
+    el.route = { path: '/music' };
+    el.hass = {
+      user: { id: 'admin', is_admin: true },
+      language: 'ru',
+      panels: { sboom: { require_admin: true } },
+    };
+    document.body.replaceChildren(el);
+    await el.updateComplete;
+  });
+  const panel = page.locator('sberstack-panel');
+  const sb = panel.locator('a[href="/sboom"]');
+  assert.equal(await sb.count(), 1);
+  await panel.evaluate(async (el) => {
+    el.hass = { ...el.hass, user: { id: 'guest', is_admin: false } };
+    await el.updateComplete;
+  });
+  assert.equal(await sb.count(), 0);
+  assert.equal(await panel.locator('article').count(), 1);
+  await panel.evaluate(async (el) => {
+    el.hass = { ...el.hass, panels: { ...el.hass.panels, sberstack: { require_admin: true } } };
+    await el.updateComplete;
+  });
+  assert.equal(await panel.locator('article').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('a background update cannot override the last explicitly opened page', async (t) => {
+  const { page } = await gallery(t);
+  await page.evaluate(async () => {
+    await import('/custom_components/sberstack_ui/www/panel.js?v=dev');
+    const mount = async (path) => {
+      const el = document.createElement('sberstack-panel');
+      el.route = { path };
+      el.hass = {
+        user: { id: 'admin', is_admin: true },
+        language: 'ru',
+        panels: { sberhome: {}, 'sber-mqtt-bridge': {} },
+      };
+      document.body.append(el);
+      await el.updateComplete;
+      return el;
+    };
+    document.body.replaceChildren();
+    const background = await mount('/bridge');
+    await mount('/home');
+    background.hass = { ...background.hass };
+    await background.updateComplete;
+    await mount('/');
+  });
+  assert.equal(await page.locator('sberstack-panel').last().getByRole('heading').innerText(), 'Дом');
+});
