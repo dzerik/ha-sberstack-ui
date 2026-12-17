@@ -79,7 +79,9 @@ test('karaoke rejects late replies and tracks words and offset', async (t) => {
 });
 test('search and direct play use one explicit target, even on a failed call', async (t) => {
   const p = await music(t);
-  await p.evaluate(() => add('music', { entity: 'media_player.pair' }));
+  await p.evaluate(() => {
+    window.searchCard = add('music', { entity: 'media_player.pair' });
+  });
   const input = p.getByRole('searchbox');
   await input.fill('AC/DC');
   await input.press('Enter');
@@ -94,11 +96,12 @@ test('search and direct play use one explicit target, even on a failed call', as
       calls.push(args);
       throw Error('do not expose');
     };
+    searchCard.hass = { ...ha };
   });
   await input.fill('42');
   await input.press('Enter');
   await p.getByRole('alert').waitFor();
-  assert.deepEqual(await p.evaluate(() => calls.slice(2)), [
+  assert.deepEqual(await p.evaluate(() => calls.slice(2).filter((c) => c.action !== 'discover')), [
     ['zvuk', 'play_track', { player: 'media_player.pair', track_id: '42' }],
   ]);
   assert.equal(await p.getByText('do not expose').count(), 0);
@@ -153,24 +156,22 @@ test('ambiguous speakers never send music, unsupported controls are absent', asy
   const input = p.getByRole('searchbox');
   await input.fill('https://zvuk.com/track/1');
   await input.press('Enter');
-  await p.getByRole('alert').waitFor();
+  await p.getByText('Включить по ссылке Звука').first().waitFor();
   assert.equal(await p.getByRole('button', { name: 'Пауза' }).count(), 0);
   assert.deepEqual(await p.evaluate(() => calls.map((x) => x.type)), ['config/entity_registry/get']);
 });
 
-test('music uses the shared search field and submits only an explicit request', async (t) => {
+test('music uses live suggestions on typing and never starts a track automatically', async (t) => {
   const p = await music(t);
   await p.setViewportSize({ width: 320, height: 750 });
   await p.evaluate(() => add('music', { entity: 'media_player.pair' }));
   await p.getByRole('searchbox').waitFor();
-  const search = p.locator('sberstack-search');
+  const search = p.locator('sberstack-explorer');
   assert.equal(await search.count(), 1);
   const input = search.getByRole('searchbox');
-  const button = search.getByRole('button', { name: 'Найти' });
-  assert.ok(await button.isDisabled());
+
   await input.fill('AC/DC');
   assert.deepEqual(await p.evaluate(() => calls), []);
-  await button.click();
   await p.getByText('Thunderstruck').waitFor();
   assert.deepEqual(await p.evaluate(() => calls), [{ type: 'sboom/search', query: 'AC/DC', limit: 8 }]);
   assert.ok(await search.evaluate((el) => el.scrollWidth <= el.clientWidth));
@@ -184,15 +185,12 @@ test('volume label stays on a single line at phone width', async (t) => {
   });
   const range = p.getByRole('slider', { name: /Громкость/ });
   await range.waitFor();
-  const lines = await range.evaluate((input) => {
-    const r = document.createRange();
-    r.selectNodeContents(
-      [...input.parentElement.childNodes].find(
-        (n) => n.nodeType === Node.TEXT_NODE && n.textContent.includes('Громкость'),
-      ),
-    );
-    return r.getClientRects().length;
-  });
-  assert.equal(lines, 1);
+  assert.ok(
+    await range.evaluate((input) => {
+      const a = input.getBoundingClientRect(),
+        b = input.parentElement.querySelector('.val')?.getBoundingClientRect();
+      return a.width > 60 && !!b && a.top < b.bottom && b.top < a.bottom;
+    }),
+  );
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });

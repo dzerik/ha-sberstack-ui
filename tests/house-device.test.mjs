@@ -70,7 +70,7 @@ test("room preview skips imported assignments, requires explicit targets and ign
       { ...base, device_id: "e", name: "Desk", room_id: null },
     ];
   });
-  await page.getByRole("tab", {name:"Rooms → HA"}).click();
+  await button(page, "Rooms → HA").click();
   assert.equal(await page.getByRole("checkbox").count(), 2);
   assert.equal(await button(page, "Apply (0)").isDisabled(), true);
   assert.equal(await select(page, "HA area · Pendant · Kitchen").inputValue(), "kitchen");
@@ -86,12 +86,12 @@ test("room preview skips imported assignments, requires explicit targets and ign
     { type: "sberhome/set_device_area", device_id: "b", area_id: null,
       sync_room: { home_id: "h", room_id: "w", room_name: "Hall", create: true } },
   ]);
-  await page.getByRole("tab", {name:"Device list"}).click();
-  await page.getByRole("tab", {name:"Rooms → HA"}).click();
+  await button(page, "Rooms → HA").click();
+  await button(page, "Rooms → HA").click();
   await page.getByRole("checkbox", { name: /Pendant/ }).check();
   await page.evaluate(() => { picker.devices = picker.devices.map(d => ({ ...d, home_id: "other" })); });
   await page.getByRole("checkbox").first().waitFor({ state: "hidden" });
-  await page.getByRole("tab", {name:"Rooms → HA"}).click();
+  await button(page, "Rooms → HA").click();
   assert.equal(await button(page, "Apply (0)").isDisabled(), true);
 });
 
@@ -103,7 +103,7 @@ test("the all-homes view requires a single home even for identical room names", 
       home_id: home, home_name: home, device_id: home + "-lamp", name: "Lamp",
     }));
   });
-  await page.getByRole("tab", {name:"Rooms → HA"}).click();
+  await button(page, "Rooms → HA").click();
   assert.equal(await page.getByRole("checkbox").count(), 0);
   await select(page, "Home").selectOption("One");
   await button(page, "Select available").click();
@@ -139,7 +139,7 @@ test("speaker batch checks individual capabilities, ignores a stereo member EQ, 
       }
     }
   });
-  await page.getByRole("tab", {name:"Configure speakers"}).click();
+  await button(page, "Configure speakers").click();
   await select(page, "Setting").selectOption({ label: "Sound" });
   await select(page, "Value").selectOption("red");
   await button(page, "Select available").click();
@@ -164,8 +164,8 @@ test("speaker batch checks individual capabilities, ignores a stereo member EQ, 
     ["switch", "turn_on", { entity_id: "switch.pair" }],
     ["switch", "turn_on", { entity_id: "switch.lamp" }],
   ]);
-  await page.getByRole("tab", {name:"Device list"}).click();
-  await page.getByRole("tab", {name:"Configure speakers"}).click();
+  await button(page, "Configure speakers").click();
+  await button(page, "Configure speakers").click();
   await select(page, "Setting").selectOption({ label: "Sound" });
   await select(page, "Value").selectOption("red");
   await button(page, "Select available").click();

@@ -1,11 +1,12 @@
 const version = new URL(import.meta.url).search;
-const { LitElement, html, css, nothing, base, controls, define } = await import('../ui.js' + version);
+const { LitElement, html, css, base, define } = await import('../ui.js' + version);
 
 class StackTile extends LitElement {
   static get properties() {
     return {
       item: { type: Object },
       shape: { type: String, reflect: true },
+      _failedCover: { state: true },
     };
   }
 
@@ -59,7 +60,7 @@ class StackTile extends LitElement {
         padding: 10px 8px 12px;
         box-sizing: border-box;
         border: none;
-        border-radius: var(--_radius);
+        border-radius: 0;
         background: transparent;
         color: inherit;
         cursor: pointer;
@@ -73,7 +74,7 @@ class StackTile extends LitElement {
           transform 0.16s ease;
       }
       .tile:hover {
-        background: color-mix(in srgb, var(--art-color, var(--_tint)) 15%, var(--_surface));
+        background: color-mix(in srgb, var(--art-color, var(--sb-elev-2, var(--_tint))) 15%, var(--sb-elev, var(--_surface)));
         transform: translateY(-2px);
       }
       .tile:active {
@@ -88,7 +89,7 @@ class StackTile extends LitElement {
         margin: 0 auto;
         display: block;
         object-fit: cover;
-        background: color-mix(in srgb, var(--art-color, var(--_tint)) 30%, var(--_tint));
+        background: color-mix(in srgb, var(--art-color, var(--sb-elev-2, var(--_tint))) 30%, var(--sb-elev-2, var(--_tint)));
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
         transition:
           box-shadow 0.16s ease,
@@ -99,16 +100,17 @@ class StackTile extends LitElement {
         box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
       }
       .cover.round {
-        border-radius: 50%;
+        border-radius: 0;
       }
       .cover.square {
-        border-radius: var(--_radius);
+        border-radius: 0;
       }
       .cover.ph {
         display: flex;
         align-items: center;
         justify-content: center;
-        color: var(--_secondary);
+        font: 600 38px/1 var(--sb-disp, system-ui);
+        color: var(--sb-ink-faint, var(--_secondary));
       }
       .cover.ph svg {
         width: 40px;
@@ -129,7 +131,7 @@ class StackTile extends LitElement {
         font-size: 13px;
         font-weight: 500;
         line-height: 1.3;
-        color: var(--_text);
+        color: var(--sb-ink, var(--_text));
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -137,7 +139,7 @@ class StackTile extends LitElement {
       .subtitle {
         font-size: 12px;
         line-height: 1.3;
-        color: var(--_secondary);
+        color: var(--sb-ink-faint, var(--_secondary));
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -145,8 +147,8 @@ class StackTile extends LitElement {
 
       /* ── Доступность / motion ────────────────────────────────── */
       .tile:focus-visible {
-        outline: 2px solid var(--_accent);
-        outline-offset: 2px;
+        outline: 2px solid var(--sb-accent, var(--_accent));
+        outline-offset: -2px;
       }
       @media (prefers-reduced-motion: reduce) {
         .tile,
@@ -171,9 +173,13 @@ class StackTile extends LitElement {
   _renderCover(shape) {
     const cls = `cover ${shape}`;
     const cover = this.item?.cover_url;
-    if (cover) {
-      return html`<img class=${cls} src=${cover} alt="" loading="lazy" draggable="false" />`;
+    if (cover?.startsWith('https://') && this._failedCover !== cover) {
+      return html`<img class=${cls} src=${cover} alt="" loading="lazy" referrerpolicy="no-referrer" draggable="false"
+        @error=${() => (this._failedCover = cover)} />`;
     }
+    const initial = [...(this.item?.title || '').trim()][0];
+    if (shape === 'round' && initial)
+      return html`<div class="${cls} ph" aria-hidden="true">${initial.toUpperCase()}</div>`;
     return html`<div class="${cls} ph" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none">
         <path

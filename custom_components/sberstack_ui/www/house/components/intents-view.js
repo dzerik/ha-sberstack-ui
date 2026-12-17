@@ -237,7 +237,7 @@ class SberHomeIntentsView extends Localized(LitElement) {
 
   static get styles() {
     return [panelBase, listStyles, css`
-      details { border: 1px solid var(--sh-line); border-radius: var(--sh-radius);
+      details { border: 1px solid var(--sh-line); border-radius: 0;
         margin: 0 0 12px; background: var(--sh-surface); }
       summary { font-weight: 500; padding: 11px 14px; }
       .log-entry { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px;

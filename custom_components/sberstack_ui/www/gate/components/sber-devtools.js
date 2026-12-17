@@ -263,7 +263,7 @@ class SberDevtools extends LitElement {
 
         .section {
           background: var(--card-background-color, #fff);
-          border-radius: var(--ha-card-border-radius, 12px);
+          border-radius: 0;
           box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0, 0, 0, 0.1));
           padding: 16px;
           margin-bottom: 16px;
@@ -318,7 +318,7 @@ class SberDevtools extends LitElement {
         button {
           padding: 6px 16px;
           border: none;
-          border-radius: 6px;
+          border-radius: 0;
           cursor: pointer;
           font-size: 13px;
           font-weight: 500;
@@ -438,7 +438,7 @@ class SberDevtools extends LitElement {
         .direction-badge {
           display: inline-block;
           padding: 1px 6px;
-          border-radius: 4px;
+          border-radius: 0;
           font-size: 11px;
           font-weight: 600;
           min-width: 18px;
@@ -467,7 +467,7 @@ class SberDevtools extends LitElement {
         .log-filters input {
           padding: 4px 8px;
           border: 1px solid var(--divider-color);
-          border-radius: 4px;
+          border-radius: 0;
           background: var(--card-background-color);
           color: var(--primary-text-color);
           font-size: 13px;
@@ -523,7 +523,7 @@ class SberDevtools extends LitElement {
         .log-container {
           max-height: 400px;
           overflow: auto;
-          border-radius: 8px;
+          border-radius: 0;
         }
       `,
     ];

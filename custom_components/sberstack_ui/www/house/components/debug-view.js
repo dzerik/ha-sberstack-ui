@@ -167,7 +167,7 @@ class SberHomeDebugView extends Localized(LitElement) {
         background: var(--error-color);
         color: #fff;
         padding: 10px 14px;
-        border-radius: 6px;
+        border-radius: 0;
         margin-top: 12px;
         font-size: 13px;
       }

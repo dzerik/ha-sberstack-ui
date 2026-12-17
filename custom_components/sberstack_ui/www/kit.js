@@ -32,7 +32,7 @@ export function registerKit({ LitElement, html, css, nothing, base, controls, de
             margin: 0;
             max-width: min(100%, 520px);
             padding: 14px 18px;
-            border-radius: var(--_radius);
+            border-radius: 0;
             border: 1px solid var(--_line);
             border-left: 4px solid var(--_accent);
             box-shadow: 0 6px 24px #0002;
@@ -175,7 +175,7 @@ export function registerKit({ LitElement, html, css, nothing, base, controls, de
             gap: 8px;
           }
           pre {
-            border-radius: var(--_radius);
+            border-radius: 0;
             background: var(--_tint);
             padding: 14px;
             max-width: 100%;
@@ -237,7 +237,7 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
             border: 1px solid var(--_line);
             color: inherit;
             background: var(--_surface);
-            border-radius: var(--_radius);
+            border-radius: 0;
             padding: 22px;
           }
           dialog::backdrop {
@@ -332,7 +332,7 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
             display: block;
             width: 9px;
             height: 9px;
-            border-radius: 50%;
+            border-radius: 0;
             background: var(--warning-color, #ba7204);
           }
           span.ok::before {

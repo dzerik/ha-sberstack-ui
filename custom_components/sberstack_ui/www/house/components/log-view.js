@@ -63,7 +63,7 @@ class SberHomeLogView extends Localized(LitElement) {
     return [mobileBase, panelBase, monitorStyles, css`
       :host {
         display: block; padding: 16px; background: var(--sh-surface);
-        border: 1px solid var(--sh-line); border-radius: var(--sh-radius);
+        border: 1px solid var(--sh-line); border-radius: 0;
       }
       .filters, .toolbar-buttons { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
       .toolbar {
@@ -76,7 +76,7 @@ class SberHomeLogView extends Localized(LitElement) {
 
       .msg {
         border: 1px solid var(--divider-color);
-        border-radius: 6px;
+        border-radius: 0;
         margin-bottom: 6px;
         background: var(--card-background-color);
         overflow: hidden;
@@ -119,7 +119,7 @@ class SberHomeLogView extends Localized(LitElement) {
       .badge {
         display: inline-block;
         padding: 1px 6px;
-        border-radius: 3px;
+        border-radius: 0;
         font-size: 10px;
         font-weight: 700;
         margin-right: 8px;

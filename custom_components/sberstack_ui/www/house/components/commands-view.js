@@ -209,7 +209,7 @@ class SberHomeCommandsView extends Localized(LitElement) {
       .chips { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
       .chip {
         padding: 2px 10px;
-        border-radius: 12px;
+        border-radius: 0;
         font-size: 0.75em;
         font-weight: 600;
       }
@@ -227,7 +227,7 @@ class SberHomeCommandsView extends Localized(LitElement) {
       .rows { display: flex; flex-direction: column; gap: 4px; }
       .cmd {
         border: 1px solid var(--divider-color);
-        border-radius: 4px;
+        border-radius: 0;
         padding: 8px 10px;
         background: var(--primary-background-color);
       }
@@ -244,7 +244,7 @@ class SberHomeCommandsView extends Localized(LitElement) {
       }
       .badge {
         padding: 1px 8px;
-        border-radius: 10px;
+        border-radius: 0;
         font-size: 0.7em;
         font-weight: 600;
         text-transform: uppercase;

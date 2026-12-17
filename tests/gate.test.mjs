@@ -188,7 +188,7 @@ test('Вкладки диагностики меняют подписку, вл�
       await page
         .getByRole('tablist')
         .evaluateAll((lists) => lists.map((el) => el.getAttribute('aria-orientation'))),
-      name === 'Проверка по схеме' ? ['vertical', 'vertical'] : ['vertical'],
+      name === 'Проверка по схеме' ? ['horizontal', 'vertical'] : ['horizontal'],
     );
   }
   assert.ok((await calls(page)).every((c) => ['devices', 'status', 'feature_labels'].includes(c)));
@@ -285,4 +285,31 @@ test('Отмена очистки экспорта не меняет сохра�
   await button(page, 'Отмена').click();
   assert.ok(!(await calls(page)).includes('clear_all'));
   await page.getByText('Лампа', { exact: true }).waitFor();
+});
+
+test('На телефоне шесть команд помещаются в два ряда, действия устройства остаются рядом', async (t) => {
+  const page = await gate(t);
+  await page.getByText('Лампа', { exact: true }).waitFor();
+  await page.locator('sberstack-gate-entity-row').evaluate((row) => {
+    row.device = { ...row.device, sber_category: 'sensor_temperature' };
+  });
+  for (const width of [320, 360, 480, 1366]) {
+    await page.setViewportSize({ width, height: 800 });
+    const commands = await page.locator('sberstack-gate-toolbar button').evaluateAll((buttons) =>
+      buttons.map((b) => b.getBoundingClientRect().top),
+    );
+    assert.equal(commands.length, 6);
+    assert.equal(new Set(commands).size, width < 500 ? 2 : 1);
+    const row = page.locator('sberstack-gate-entity-row');
+    const actions = await row.locator('select, button').evaluateAll((buttons) =>
+      buttons.map((b) => {
+        const { y, height } = b.getBoundingClientRect();
+        return Math.round(y + height / 2);
+      }),
+    );
+    assert.equal(actions.length, 4);
+    assert.equal(new Set(actions).size, 1);
+    if (width < 500) assert.ok(await row.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    else assert.ok((await row.boundingBox()).height <= 50);
+  }
 });

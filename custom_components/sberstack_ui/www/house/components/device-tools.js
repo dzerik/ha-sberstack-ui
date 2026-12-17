@@ -331,25 +331,20 @@ class SberHomeDeviceTools extends LitElement {
     const modes = [];
     if (this.devices.some(d => d.enabled && d.room_id)) modes.push("rooms");
     if (this.devices.some(isSpeaker)) modes.push("speakers");
-    const items = [
-      {id:"list", label:localize(this.hass.language, "picker.list")},
-      ...modes.map(id => ({id, label:t[id]})),
-    ];
+    if (!modes.length) return html``;
     return html`
-      <sberstack-tabs .label=${localize(this.hass.language, "tab.devices")}
-        .items=${items} .current=${this._mode || "list"} ?disabled=${this._busy}
-        @sberstack-tab=${event => {
-          if (event.target !== event.currentTarget) return;
-          this._open(event.detail.id === "list" ? "" : event.detail.id);
-        }}>
-        <slot slot="list"></slot>
-        ${this._mode ? html`<section slot=${this._mode} aria-label=${t[this._mode]} aria-busy=${String(this._busy)}>
-          ${this._results.length ? html`<div role="status">
-            ${this._results.map(r => html`<div class="line"><span>${r.name}</span>
-              <strong class=${r.status}>${t[r.status]}</strong></div>`)}
-          </div>` : this._preview()}
-        </section>` : ""}
-      </sberstack-tabs>`;
+      <div class="actions">
+        ${modes.map(mode => html`<button class="sh-action" aria-expanded=${String(this._mode === mode)}
+          ?disabled=${this._busy} @click=${() => this._open(this._mode === mode ? "" : mode)}>
+          ${t[mode]}
+        </button>`)}
+      </div>
+      ${this._mode ? html`<section aria-label=${t[this._mode]} aria-busy=${String(this._busy)}>
+        ${this._results.length ? html`<div role="status">
+          ${this._results.map(r => html`<div class="line"><span>${r.name}</span>
+            <strong class=${r.status}>${t[r.status]}</strong></div>`)}
+        </div>` : this._preview()}
+      </section>` : ""}`;
   }
 
   static styles = [panelBase, css`
@@ -360,7 +355,7 @@ class SberHomeDeviceTools extends LitElement {
     .actions { margin-block-end: 14px; }
     [aria-expanded="true"] { background: var(--sh-tint); color: var(--sh-accent); border-color: currentColor; }
     section {
-      border: 1px solid var(--sh-line); border-radius: var(--sh-radius);
+      border: 1px solid var(--sh-line); border-radius: 0;
       background: var(--sh-surface); padding: 14px; margin-bottom: 16px;
       overflow-wrap: anywhere;
     }

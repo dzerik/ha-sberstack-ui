@@ -134,7 +134,7 @@ export const groups = [
     'Плеер и обложка',
     'sberstack-player',
     'Переиспользовать обложку, фон, шкалу, транспорт и выбор цели в панели и карточках. Проверить стереопары и доступные команды.',
-    'sboom-nowplaying sboom-controls sboom-stereo sberstack-player sberstack-music-block',
+    'sboom-nowplaying sboom-controls sboom-stereo sberstack-player sberstack-music-block sberstack-stage sberstack-deck sberstack-deck-nowplaying sberstack-deck-controls',
   ),
   group(
     'domain',
@@ -148,7 +148,7 @@ export const groups = [
     'Каталог и подборки',
     'sberstack-music',
     'Общий вид трека и поисковой выдачи. Профиль и библиотека переходят в Zvuk. Базовый поиск SBoom остаётся доступен отдельно.',
-    'sboom-browse sboom-account sboom-history sboom-track-row sboom-tile sboom-zvuk-actions sberstack-music sberstack-library sberstack-sound-account sberstack-sound-history sberstack-sound-tile sberstack-sound-track-row sberstack-sound-zvuk-actions',
+    'sboom-browse sboom-account sboom-history sboom-track-row sboom-tile sboom-zvuk-actions sberstack-music sberstack-library sberstack-explorer sberstack-sound-account sberstack-sound-history sberstack-sound-tile sberstack-sound-track-row sberstack-sound-zvuk-actions',
   ),
   group(
     'domain',

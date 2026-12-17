@@ -53,11 +53,11 @@ async function boot(t, modules = { zvuk: true }, path = '/music') {
 test('without SBoom a user browses without an output, chooses an external player and requests one track', async (t) => {
   const p = await boot(t);
   const tab = (name) => p.getByRole('tab', { name, exact: true });
-  assert.equal(await tab('Каталог').count(), 1);
+  await tab('Каталог').waitFor();
   await tab('Каталог').click();
   await p.getByText('Рок', { exact: true }).waitFor();
   await p.getByLabel('Сущность').selectOption('media_player.max');
-  await tab('Поиск').click();
+
   const input = p.getByRole('searchbox');
   await input.fill('AC/DC');
   await input.press('Enter');
@@ -81,25 +81,52 @@ test('a saved profile is imported only by confirming as the active user', async 
     revision: 'r',
   });
 });
-test('shared music switches destinations without playback, queue transfer requires explicit confirmation', async (t) => {
+test('queue, history, speaker and karaoke belong only to SBoom. Changing output invalidates the list', async (t) => {
   const p = await boot(t, { zvuk: true, sboom_ha: true });
+  const pick = p.getByLabel('Сущность'),
+    tab = (name) => p.getByRole('tab', { name, exact: true });
   await p.setViewportSize({ width: 320, height: 780 });
-  await p.getByLabel('Сущность').selectOption('media_player.max');
-  await p.getByRole('tab', { name: 'Очередь', exact: true }).click();
-  await p.getByText('Back In Black', { exact: true }).first().waitFor();
-  await p.getByLabel('Куда перенести').selectOption('media_player.tv');
-  assert.equal(await p.evaluate(() => calls.some((c) => c.action === 'transfer' || Array.isArray(c))), false);
-  await p.getByRole('button', { name: 'Перенести воспроизведение' }).click();
-  await p.getByRole('button', { name: 'Подтвердить' }).click();
-  await p.waitForFunction(() => calls.some((c) => c.action === 'transfer'));
-  assert.deepEqual(await p.evaluate(() => calls.find((c) => c.action === 'transfer')), {
-    type: 'zvuk/queue',
-    action: 'transfer',
-    revision: 'abc',
-    player: 'media_player.max',
-    destination: 'media_player.tv',
-  });
+  await pick.waitFor();
+  for (const target of ['', 'media_player.max', 'media_player.tv']) {
+    await pick.selectOption(target);
+    for (const name of ['Очередь', 'Караоке', 'История', 'Колонка', 'Инструменты', 'Книги'])
+      assert.equal(await tab(name).count(), 0, name);
+    assert.equal(await tab('Библиотека').count(), 1);
+    assert.equal(await tab('Каталог').count(), 1);
+  }
+  await pick.selectOption('media_player.pair');
+  await tab('Очередь').click();
+  await p.waitForFunction(() => calls.some((c) => c.type === 'sboom/queue'));
+  await pick.selectOption('media_player.max');
+  assert.equal(await tab('Очередь').count(), 0);
+  await p.getByRole('searchbox').waitFor();
+  assert.equal(await p.evaluate(() => calls.some((c) => c.type === 'zvuk/queue' || Array.isArray(c))), false);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+test('only registered compatible outputs, no SBoom stream fallback or unavailable devices', async (t) => {
+  const p = await boot(t, { zvuk: true, sboom_ha: true });
+  await p.evaluate(() => {
+    entity('media_player.silent', 'Нет команд', 'cast', { supported_features: 4 }, 'idle');
+    entity('media_player.dropped', 'Отключён', 'cast', { supported_features: 512 }, 'unavailable');
+    entity('media_player.cloud', 'Сбер по сети', 'sberhome', { supported_features: 512 }, 'idle');
+    entity('media_player.free', 'Не в реестре', 'cast', { supported_features: 512 }, 'idle');
+    delete ha.entities['media_player.free'];
+    panel.hass = { ...ha };
+  });
+  await p.getByLabel('Сущность').waitFor();
+  const ids = await p
+    .getByLabel('Сущность')
+    .locator('option')
+    .evaluateAll((o) => o.map((x) => x.value));
+  assert.deepEqual(ids, [
+    '',
+    'media_player.max',
+    'media_player.tv',
+    'media_player.pair',
+    'media_player.cloud',
+  ]);
+  await p.getByLabel('Сущность').selectOption('media_player.cloud');
+  assert.equal(await p.getByRole('tab', { name: 'Очередь' }).count(), 0);
 });
 test('speaker tools and history are available without Zvuk, personal tabs are hidden', async (t) => {
   const p = await boot(t, { sboom_ha: true });
@@ -125,7 +152,7 @@ test('unbound dashboard player never guesses an output or carries one across use
   const pick = p.getByLabel('Куда воспроизводить');
   assert.equal(await pick.inputValue(), '');
   await pick.selectOption('media_player.tv');
-  await p.locator('sberstack-music-block').waitFor();
+  await p.locator('sberstack-deck').waitFor();
   await p.evaluate(() => {
     player.hass = { ...ha, user: { id: 'guest' } };
   });
@@ -142,11 +169,12 @@ test('device list and compact player follow the chosen output, navigation sends 
     }, path);
   await navigate('/devices');
   await p.getByRole('heading', { name: 'Устройства', exact: true }).waitFor();
-  await p.locator('sberstack-player sberstack-music-block').waitFor();
+  await p.locator('details.mini summary').click();
+  await p.locator('sberstack-player sberstack-deck').waitFor();
   await p.getByRole('button', { name: 'TV', exact: true }).click();
   await navigate('/music');
   assert.equal(await p.getByLabel('Сущность').inputValue(), 'media_player.tv');
-  assert.deepEqual(await p.evaluate(() => calls), []);
+  assert.deepEqual(await p.evaluate(() => calls.filter((c) => c.action !== 'discover')), []);
   await p.evaluate(() => {
     panel.hass = { ...ha, user: { id: 'guest', is_admin: false } };
   });
@@ -155,7 +183,7 @@ test('device list and compact player follow the chosen output, navigation sends 
 test('catalogue and native queue reject actions after an output changes', async (t) => {
   const p = await boot(t, { sboom_ha: true, zvuk: true });
   await p.getByLabel('Сущность').selectOption('media_player.max');
-  await p.getByRole('tab', { name: 'Поиск', exact: true }).click();
+  await p.getByRole('searchbox').waitFor();
   await p.evaluate(() => {
     window.ws = () => new Promise((r) => (window.resolveLink = r));
   });
@@ -165,6 +193,8 @@ test('catalogue and native queue reject actions after an output changes', async 
   await p.waitForFunction(() => window.resolveLink);
   await p.getByLabel('Сущность').selectOption('media_player.pair');
   await p.evaluate(() => window.resolveLink({ id: '42', type: 'track' }));
-  await p.getByRole('tab', { name: 'Плеер' }).click();
-  assert.deepEqual(await p.evaluate(() => calls.map((x) => x.type)), ['zvuk/music']);
+  await p.getByRole('tab', { name: 'Каталог' }).click();
+  assert.deepEqual(await p.evaluate(() => calls.filter((x) => x.action !== 'discover').map((x) => x.type)), [
+    'zvuk/music',
+  ]);
 });

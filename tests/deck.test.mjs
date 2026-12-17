@@ -1,0 +1,401 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './card-fixture.mjs';
+
+async function boot(t, kind = 'speaker') {
+  const page = await setup(t);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install();
+  await page.evaluate(async (kind) => {
+    await import(url + 'deck/index.js?v=test');
+    window.pair = '504644658c6af35ed0548beb';
+    window.id = 'media_player.selected';
+    const native = kind === 'speaker' || kind === 'pair';
+    entity(
+      id,
+      'Гостиная',
+      native ? 'sboom_ha' : 'cast',
+      {
+        media_content_id: '13',
+        media_title: 'Space',
+        media_artist: 'One',
+        media_position: 17,
+        media_duration: 123,
+        volume_level: 0.43,
+        supported_features: 1 | 2 | 4 | 8 | 32 | 32768 | 262144,
+        ...(kind === 'pair' ? { pair_id: pair } : {}),
+      },
+      'playing',
+    );
+    ha.callWS = async (m) => {
+      calls.push(m);
+      return { success: true };
+    };
+    window.deck = document.createElement('sberstack-deck');
+    deck.hass = ha;
+    deck.modules = { sboom_ha: true, zvuk: true };
+    deck.entity = kind === 'empty' ? '' : id;
+    if (native) {
+      deck.address = kind === 'pair' ? { pair_id: pair } : { entry_id: 'entry' };
+      deck.snapshot = {
+        connected: true,
+        track: {
+          title: 'Echo',
+          artists: ['Two'],
+          duration_sec: 150,
+          position_sec: 30,
+          track_id: '42',
+          playing: true,
+          has_lyrics: true,
+        },
+        state: { volume_percent: 66, muted: false },
+        ...(kind === 'pair'
+          ? {
+              pair_id: pair,
+              stereo: {
+                control_track_id: '42',
+                shared_volume: true,
+                can_skip_paused: true,
+              },
+            }
+          : {}),
+      };
+    }
+    document.body.style.margin = '0';
+    deck.style.width = 'min(100%, 520px)';
+    document.body.append(deck);
+  }, kind);
+  return page;
+}
+
+test('empty stage keeps a neutral cover and never chooses a target', async (t) => {
+  const page = await boot(t, 'empty');
+  await page.getByText('Выберите плеер').waitFor();
+  await page.locator('.art.empty').click();
+  assert.equal(await page.locator('button, input, select').count(), 0);
+  assert.deepEqual(await page.evaluate(() => calls), []);
+});
+
+for (const kind of ['pair', 'external']) {
+  test(
+    kind + ' keeps progress and height on idle, wakes on activity and respects keyboard focus',
+    async (t) => {
+      const page = await boot(t, kind);
+      const controls = page.locator('sberstack-deck-controls');
+      const stage = page.locator('.stage');
+      const slider = page.getByRole('slider', { name: 'Позиция воспроизведения' });
+      const height = (await stage.boundingBox()).height;
+      const pos = Number(await slider.getAttribute('aria-valuenow'));
+      await page.clock.fastForward(11000);
+      await page.locator('.stage.idle').waitFor();
+      assert.equal((await controls.boundingBox()).height, 0);
+      assert.equal((await stage.boundingBox()).height, height);
+      assert.ok(Number(await slider.getAttribute('aria-valuenow')) > pos);
+      await stage.dispatchEvent('touchstart');
+      assert.ok((await controls.boundingBox()).height > 0);
+      await page.clock.fastForward(11000);
+      await page.locator('.stage.idle').waitFor();
+      await stage.dispatchEvent('pointermove');
+      assert.ok((await controls.boundingBox()).height > 0);
+      await page.keyboard.press('Tab');
+      await page.clock.fastForward(11000);
+      assert.ok((await controls.boundingBox()).height > 0);
+      await slider.evaluate((el) => el.blur());
+      await page.clock.fastForward(11000);
+      await page.locator('.stage.idle').waitFor();
+      assert.deepEqual(await page.evaluate(() => calls), []);
+    },
+  );
+}
+
+test('external player sends only supported HA services, even with a native module installed', async (t) => {
+  const p = await boot(t, 'external');
+  assert.equal(await p.getByRole('button', { name: 'Лайк' }).count(), 0);
+  assert.equal(await p.getByRole('button', { name: 'Предыдущий трек' }).count(), 0);
+  await p.getByRole('button', { name: 'Пауза' }).click();
+  await p.getByRole('button', { name: 'Перемешать' }).click();
+  await p.getByRole('button', { name: 'Повтор выключен' }).click();
+  await p.getByRole('slider', { name: 'Громкость' }).fill('37');
+  await p.getByRole('button', { name: 'Выключить звук' }).click();
+  await p.getByRole('slider', { name: 'Позиция воспроизведения' }).press('End');
+  const entity_id = 'media_player.selected';
+  assert.deepEqual(await p.evaluate(() => calls), [
+    ['media_player', 'media_pause', { entity_id }],
+    ['media_player', 'shuffle_set', { entity_id, shuffle: true }],
+    ['media_player', 'repeat_set', { entity_id, repeat: 'all' }],
+    ['media_player', 'volume_set', { entity_id, volume_level: 0.37 }],
+    ['media_player', 'volume_mute', { entity_id, is_volume_muted: true }],
+    ['media_player', 'media_seek', { entity_id, seek_position: 123 }],
+  ]);
+  await p.evaluate(() => {
+    ha.states[id].attributes.supported_features = 0;
+    deck.hass = { ...ha };
+  });
+  assert.equal(await p.getByRole('button').count(), 0);
+  assert.equal(await p.getByRole('slider').getAttribute('aria-disabled'), 'true');
+});
+
+test('speaker uses the resolved entry, original controls and narrow layout', async (t) => {
+  const p = await boot(t);
+  await p.setViewportSize({ width: 320, height: 680 });
+  await p.getByRole('heading', { name: 'Echo' }).waitFor();
+  await p.getByRole('button', { name: 'Пауза' }).click();
+  await p.getByRole('button', { name: 'Лайк', exact: true }).click();
+  await p.getByRole('button', { name: /Скорость воспроизведения/ }).click();
+  await p.getByRole('button', { name: 'Найти пульт' }).click();
+  await p.getByRole('slider', { name: 'Громкость' }).fill('49');
+  assert.deepEqual(
+    await p.evaluate(() => calls),
+    [
+      { action: 'pause' },
+      { action: 'like' },
+      { action: 'playback_speed', value: 1.25 },
+      { action: 'find_remote' },
+      { action: 'volume', value: 49 },
+    ].map((data) => ({ type: 'sboom/command', entry_id: 'entry', ...data })),
+  );
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.ok(await p.locator('.row').evaluate((n) => n.scrollWidth <= n.clientWidth));
+});
+
+test('stereo commands stay on the pair, track-bound actions stop on a stale control id', async (t) => {
+  const p = await boot(t, 'pair');
+  const pair_id = await p.evaluate(() => pair);
+  await p.getByRole('button', { name: 'Пауза' }).click();
+  await p.getByRole('button', { name: 'Следующий трек' }).click();
+  await p.getByRole('button', { name: 'Лайк', exact: true }).click();
+  await p.getByRole('slider', { name: 'Позиция воспроизведения' }).press('End');
+  await p.getByRole('slider', { name: 'Громкость стереопары' }).fill('58');
+  await p.evaluate(() => {
+    deck.snapshot = { ...deck.snapshot, stereo: { ...deck.snapshot.stereo, control_track_id: '41' } };
+  });
+  assert.ok(await p.getByRole('button', { name: 'Лайк', exact: true }).isDisabled());
+  assert.equal(
+    await p.getByRole('slider', { name: 'Позиция воспроизведения' }).getAttribute('aria-disabled'),
+    'true',
+  );
+  await p.evaluate(() => {
+    deck.address = { entry_id: 'wrong' };
+  });
+  assert.equal(await p.getByRole('button', { name: 'Лайк', exact: true }).count(), 0);
+  assert.deepEqual(
+    await p.evaluate(() => calls),
+    [
+      { action: 'pause' },
+      { action: 'next', track_id: '42' },
+      { action: 'like', track_id: '42' },
+      { action: 'seek', value: 150, track_id: '42' },
+      { action: 'volume', value: 58 },
+    ].map((data) => ({ type: 'sboom/command', pair_id, ...data })),
+  );
+});
+
+test('a late palette never recolors the next cover, missing image uses a local fallback', async (t) => {
+  const p = await boot(t);
+  await p.route('**/cover-*.svg', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>',
+    }),
+  );
+  await p.evaluate(() => {
+    window.cover = (id) => {
+      deck.snapshot = {
+        ...deck.snapshot,
+        track: { ...deck.snapshot.track, cover_url: '/cover-' + id + '.svg', track_id: id },
+      };
+    };
+    ha.callWS = async (m) => {
+      calls.push(m);
+      return m.track_id === '1' ? new Promise((r) => (window.resolve = r)) : { color: '#012DEF' };
+    };
+    cover('1');
+  });
+  await p.waitForFunction(() => window.resolve);
+  await p.evaluate(() => cover('2'));
+  await p.locator('.art img').waitFor();
+  await p.evaluate(() => resolve({ color: '#CCCCCC' }));
+  assert.equal(await p.locator('.root').evaluate((n) => n.style.getPropertyValue('--sb-glow')), '#012DEF');
+  assert.deepEqual(await p.evaluate(() => calls.map((m) => [m.type, m.track_id])), [
+    ['sboom/cover_color', '1'],
+    ['sboom/cover_color', '2'],
+  ]);
+  await p.evaluate(() => cover('missing'));
+  await p.locator('.art img').dispatchEvent('error');
+  await p.locator('.art.empty').waitFor();
+});
+
+test('wide panel keeps a square edge-to-edge cover and the same footprint during standby', async (t) => {
+  const page = await boot(t, 'empty');
+  const stage = page.locator('.stage');
+  await page.evaluate(() => {
+    deck.setAttribute('panel', '');
+    deck.style.width = '714px';
+  });
+  const start = await stage.boundingBox();
+  assert.equal(start.width, 714);
+  assert.equal(start.height, 714);
+  await page.evaluate(() => {
+    deck.entity = id;
+  });
+  assert.deepEqual(await stage.boundingBox(), start);
+  await page.clock.fastForward(11000);
+  assert.deepEqual(await stage.boundingBox(), start);
+});
+
+test('dragging seeks exactly once, switching to another output mid-gesture cancels it', async (t) => {
+  const page = await boot(t);
+  const slider = page.getByRole('slider', { name: 'Позиция воспроизведения' });
+  const { x, y, width, height } = await slider.boundingBox();
+  const point = (fraction) => page.mouse.move(x + width * fraction, y + height / 2);
+  await point(0.1);
+  await page.mouse.down();
+  await point(0.7);
+  assert.equal(await slider.getAttribute('aria-valuenow'), '105');
+  assert.deepEqual(await page.evaluate(() => calls), []);
+  await page.mouse.up();
+  await point(0.1);
+  await page.mouse.down();
+  await point(0.5);
+  await page.evaluate(() => {
+    entity(
+      'media_player.other',
+      'Other',
+      'cast',
+      {
+        media_content_id: '42',
+        media_title: 'New track',
+        media_duration: 150,
+        supported_features: 2,
+      },
+      'playing',
+    );
+    deck.entity = 'media_player.other';
+  });
+  await page.getByText('New track').waitFor();
+  await page.mouse.up();
+  assert.deepEqual(await page.evaluate(() => calls), [
+    { type: 'sboom/command', entry_id: 'entry', action: 'seek', value: 105 },
+  ]);
+});
+
+test('pointer focus on a transport button does not prevent the next auto-hide', async (t) => {
+  const page = await boot(t);
+  await page.getByRole('button', { name: 'Пауза' }).click();
+  await page.clock.fastForward(11000);
+  await page.locator('.stage.idle').waitFor();
+  assert.equal((await page.locator('sberstack-deck-controls').boundingBox()).height, 0);
+  await page.locator('.stage').dispatchEvent('pointerdown');
+  assert.ok((await page.locator('sberstack-deck-controls').boundingBox()).height > 0);
+});
+
+test('the shell can insert its output picker into both the empty stage and the current cover', async (t) => {
+  const page = await boot(t, 'empty');
+  await page.evaluate(() => {
+    const picker = document.createElement('button');
+    picker.slot = 'output';
+    picker.textContent = 'Музыка в гостиной';
+    picker.style.width = '100%';
+    deck.append(picker);
+    picker.addEventListener('click', () => {
+      deck.entity = id;
+    });
+  });
+  const button = page.getByRole('button', { name: 'Музыка в гостиной' });
+  const before = await button.boundingBox();
+  assert.ok(before.width >= (await page.locator('.stage').boundingBox()).width - 32);
+  await button.click();
+  await page.getByText('Space').waitFor();
+  assert.deepEqual(await button.boundingBox(), before);
+  assert.equal(await page.locator('.brand').isVisible(), false);
+  assert.deepEqual(await page.evaluate(() => calls), []);
+});
+
+async function station(t) {
+  const page = await boot(t, 'external');
+  await page.route('**/cover.png', (r) =>
+    r.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/>',
+    }),
+  );
+  await page.evaluate(async () => {
+    window.track = {
+      ...ha.states[id].attributes,
+      supported_features: ha.states[id].attributes.supported_features | 16384,
+      entity_picture: '/cover.png',
+      media_position_updated_at: new Date().toISOString(),
+    };
+    window.frame = async (state = 'paused', attrs = {}, user = ha.user) => {
+      entity(
+        id,
+        'Алиса',
+        'yandex_station',
+        { supported_features: track.supported_features, media_position: 0, ...attrs },
+        state,
+      );
+      deck.hass = { ...ha, user };
+      await deck.updateComplete;
+    };
+    await frame('playing', track);
+  });
+  await page.locator('.art img').waitFor();
+  await page.evaluate(() => (window.art = deck.shadowRoot.querySelector('.art img')));
+  return page;
+}
+test('Alice empty paused reports do not replace the artwork, title or clock across repeated 25s cycles', async (t) => {
+  const p = await station(t);
+  const position = p.getByRole('slider', { name: 'Позиция воспроизведения' });
+  for (let n = 1; n <= 3; n++) {
+    await p.clock.fastForward(23000);
+    await p.evaluate(() => frame());
+    await p.clock.fastForward(1100);
+    await p.evaluate(() => frame());
+    await p.clock.fastForward(900);
+    assert.equal(await p.getByText('Space', { exact: true }).count(), 1);
+    assert.equal(await p.evaluate(() => deck.shadowRoot.querySelector('.art img') === art), true);
+    assert.ok(Number(await position.getAttribute('aria-valuenow')) >= 17 + n * 25 - 1);
+    await p.evaluate(
+      (n) =>
+        frame('playing', {
+          ...track,
+          media_position: 17 + n * 25,
+          media_position_updated_at: new Date().toISOString(),
+        }),
+      n,
+    );
+  }
+  assert.deepEqual(await p.evaluate(() => calls), []);
+});
+test('Alice retains no old song on real pause, track change, user change or sustained empty state', async (t) => {
+  const p = await station(t);
+  await p.evaluate(() => frame('paused', { ...track, media_position: 24 }));
+  await p.getByRole('button', { name: 'Воспроизвести', exact: true }).waitFor({ timeout: 1500 });
+  await p.evaluate(async () => {
+    await frame('playing', track);
+    await frame();
+    await frame('playing', {
+      ...track,
+      media_content_id: '14',
+      media_title: 'New song',
+      entity_picture: null,
+    });
+  });
+  assert.equal(await p.getByText('New song', { exact: true }).count(), 1);
+  assert.equal(await p.locator('.art img').count(), 0);
+  await p.evaluate(async () => {
+    await frame('playing', track);
+    await frame();
+    await frame('paused', {}, { id: 'guest' });
+  });
+  assert.equal(await p.getByText('Space', { exact: true }).count(), 0);
+  await p.evaluate(async () => {
+    await frame('playing', track);
+    await frame();
+  });
+  await p.clock.fastForward(2000);
+  await p.evaluate(() => frame());
+  await p.clock.fastForward(1200);
+  assert.equal(await p.getByText('Space', { exact: true }).count(), 0);
+  assert.equal(await p.locator('.art img').count(), 0);
+});

@@ -53,7 +53,7 @@ export class SberhomeAttrForm extends LitElement {
       .val { min-width: 54px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
       .color-widget { display: flex; align-items: center; gap: 10px; flex: 1; }
       .swatch {
-        width: 28px; height: 28px; border-radius: 6px; flex: none;
+        width: 28px; height: 28px; border-radius: 0; flex: none;
         border: 1px solid var(--divider-color, #ccc);
       }
       .color-sliders { flex: 1; display: flex; flex-direction: column; gap: 4px; }

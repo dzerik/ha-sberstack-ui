@@ -48,12 +48,12 @@ export class SberhomeAutomationsView extends Localized(LitElement) {
       .state-row small { display: block; color: var(--sh-muted); font-size: 12px; }
       .state-row:enabled:hover { color: var(--sh-accent); }
       .track {
-        flex: none; width: 34px; height: 20px; padding: 3px; border-radius: 12px;
+        flex: none; width: 34px; height: 20px; padding: 3px; border-radius: 0;
         background: var(--sh-muted);
       }
       .track::before {
         content: ""; display: block; width: 14px; height: 14px;
-        border-radius: 50%; background: var(--sh-surface);
+        border-radius: 0; background: var(--sh-surface);
       }
       .state-row[aria-checked="true"] .track { background: var(--sh-accent); }
       .state-row[aria-checked="true"] .track::before { margin-inline-start: auto; }
@@ -64,7 +64,7 @@ export class SberhomeAutomationsView extends Localized(LitElement) {
         .track { border: 1px solid; }
         .track::before { background: ButtonText; }
       }
-      .compact { display: block; padding: 0 12px 16px; }
+      .compact { display: block; padding-bottom: 16px; }
       .compact .quick { margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--sh-line); }
       .compact aside { margin-bottom: 14px; }
       .compact .state-row { padding-inline: 4px; }

@@ -331,7 +331,7 @@ class SberLabelRules extends LitElement {
         padding: 10px 12px;
         margin: 10px 0;
         background: var(--secondary-background-color, #f3f5f6);
-        border-radius: 6px;
+        border-radius: 0;
       }
       .channel {
         display: flex;

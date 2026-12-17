@@ -49,7 +49,7 @@ export const listStyles = css`
   sberstack-search { flex: 1; min-width: 0; }
   .sh-count { white-space: nowrap; }
   .sh-list, .empty {
-    background: var(--sh-surface); border: 1px solid var(--sh-line); border-radius: var(--sh-radius);
+    background: var(--sh-surface); border: 1px solid var(--sh-line); border-radius: 0;
   }
   .empty { color: var(--sh-muted); text-align: center; padding: 24px 12px; overflow-wrap: anywhere; }
   .empty pre { display: block; text-align: start; width: fit-content; max-width: 100%; margin: 12px auto 0; overflow-x: auto; }
@@ -65,7 +65,7 @@ export const listStyles = css`
   .off { color: var(--error-color, #b3261e); }
   @container (max-width: 480px) {
     .item { padding: 12px; gap: 4px; }
-    .sh-search { min-height: 44px; padding-inline: 10px; }
+    .sh-search { min-height: 44px; }
     .toolbar { gap: 8px; margin-bottom: 12px; }
   }
 `;
@@ -74,7 +74,7 @@ export const monitorStyles = css`
   :host { display: block; }
   .section {
     background: var(--sh-surface); border: 1px solid var(--sh-line);
-    border-radius: var(--sh-radius); padding: 16px;
+    border-radius: 0; padding: 16px;
   }
   .header, .toolbar, .btn-bar {
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0;
@@ -101,13 +101,13 @@ export const panelBase = [base, controls, css`
     --sh-accent: var(--_accent);
     --sh-hover: color-mix(in srgb, var(--sh-ink) 5%, transparent);
     --sh-tint: var(--_tint);
-    --sh-radius: var(--_radius);
+    --sh-radius: 0px;
     font-size: 14px;
   }
   [hidden] { display: none !important; }
   textarea { color: inherit; font: inherit; }
   select, textarea, input { max-width: 100%; }
-  .sh-field { min-height: 44px; background: var(--_surface); border-radius: var(--_radius);
+  .sh-field { min-height: 44px; background: var(--_surface); border-radius: 0;
     border: 1px solid var(--_line); padding: 8px 12px; }
   .sh-icon { background: transparent; padding: 0; width: 44px; color: var(--_secondary); }
   .sh-count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--sh-muted); }

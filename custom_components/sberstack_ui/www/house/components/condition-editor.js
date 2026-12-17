@@ -57,14 +57,14 @@ export class SberHomeConditionEditor extends Localized(LitElement) {
       .field {margin:0 0 12px; min-width:0;}
       label {display:block; font-size:13px; margin-bottom:6px;}
       select, input[type="text"], input[type="number"] {
-        box-sizing:border-box; width:100%; min-width:0; padding:8px; border-radius:6px;
+        box-sizing:border-box; width:100%; min-width:0; padding:8px; border-radius: 0;
         border:1px solid var(--divider-color); color:inherit; background:var(--primary-background-color);
         font:inherit;
       }
-      .child {min-width:0; border:1px solid var(--divider-color); border-radius:8px; padding:10px; margin:12px 0;}
+      .child {min-width:0; border:1px solid var(--divider-color); border-radius: 0; padding:10px; margin:12px 0;}
       .row {display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px;}
       .row select {flex:1; width:auto;}
-      button {padding:8px; min-height:36px; border:1px solid var(--divider-color); border-radius:6px;
+      button {padding:8px; min-height:36px; border:1px solid var(--divider-color); border-radius: 0;
         background:var(--primary-background-color); color:inherit; cursor:pointer;}
       button:disabled {opacity:.5; cursor:default;}
       .help, .unknown {font-size:12px; color:var(--secondary-text-color); overflow-wrap:anywhere;}

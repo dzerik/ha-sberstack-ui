@@ -74,7 +74,7 @@ class SberToolbar extends LitElement {
         .dot {
           width: 10px;
           height: 10px;
-          border-radius: 50%;
+          border-radius: 0;
           display: inline-block;
         }
         .dot-green {
@@ -114,13 +114,30 @@ class SberToolbar extends LitElement {
           left: 0;
           margin-top: 4px;
           background: var(--card-background-color, #fff);
-          border-radius: 8px;
+          border-radius: 0;
           box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
           z-index: 100;
           width: min(230px, calc(100vw - 48px));
           overflow: hidden;
         }
         @media (max-width: 480px) {
+          :host {
+            display: grid;
+            grid-template-columns: 1.53fr 1.22fr 0.85fr;
+          }
+          .dropdown .btn {
+            width: 100%;
+          }
+          .btn .symbol,
+          .spacer {
+            display: none;
+          }
+          .counter {
+            grid-column: span 2;
+          }
+          .health-badge {
+            grid-column: 1 / -1;
+          }
           .dropdown-menu {
             left: auto;
             right: 0;
@@ -156,7 +173,7 @@ class SberToolbar extends LitElement {
           font-size: 11px;
           font-weight: 600;
           padding: 2px 8px;
-          border-radius: 10px;
+          border-radius: 0;
           text-transform: uppercase;
         }
         .health-yellow {
@@ -174,7 +191,7 @@ class SberToolbar extends LitElement {
             gap: 6px;
           }
           .btn {
-            padding: 6px 10px;
+            padding: 6px 4px;
             font-size: 12px;
             gap: 4px;
           }
@@ -259,7 +276,7 @@ class SberToolbar extends LitElement {
     return html`
       <!-- Primary action -->
       <button class="btn btn-success" @click=${() => this._dispatch('toolbar-wizard')}>
-        ➕ ${t(this.hass, 'toolbar.add_device')}
+        <span class="symbol" aria-hidden="true">➕</span> ${t(this.hass, 'toolbar.add_device')}
       </button>
 
       <div class="dropdown">
@@ -292,26 +309,27 @@ class SberToolbar extends LitElement {
 
       <div class="divider"></div>
 
+      <button class="btn btn-secondary" @click=${() => this._dispatch('toolbar-refresh')}>
+        <span class="symbol" aria-hidden="true">↻</span> ${t(this.hass, 'toolbar.refresh')}
+      </button>
+
       <!-- Sync -->
       <button
         class="btn primary btn-primary"
         ?disabled=${this.loading}
         @click=${() => this._dispatch('toolbar-republish')}
       >
-        ${this.loading ? t(this.hass, 'toolbar.publishing') : html`📤 ${t(this.hass, 'toolbar.republish')}`}
-      </button>
-      <button class="btn btn-secondary" @click=${() => this._dispatch('toolbar-refresh')}>
-        ↻ ${t(this.hass, 'toolbar.refresh')}
+        ${this.loading ? t(this.hass, 'toolbar.publishing') : html`<span class="symbol" aria-hidden="true">📤</span> ${t(this.hass, 'toolbar.republish')}`}
       </button>
 
       <div class="divider"></div>
 
       <!-- Import / Export -->
       <button class="btn btn-secondary" @click=${() => this._dispatch('toolbar-export')}>
-        📥 ${t(this.hass, 'toolbar.export')}
+        <span class="symbol" aria-hidden="true">📥</span> ${t(this.hass, 'toolbar.export')}
       </button>
       <button class="btn btn-secondary" @click=${this._triggerImport}>
-        📤 ${t(this.hass, 'toolbar.import')}
+        <span class="symbol" aria-hidden="true">📤</span> ${t(this.hass, 'toolbar.import')}
       </button>
       <input
         type="file"

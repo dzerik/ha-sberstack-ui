@@ -36,12 +36,12 @@ function metrics(data, labels) {
   return present.length
     ? html`<dl class="metrics">
         ${present.map(
-      ([key, title]) =>
-        html`<div>
-          <dt>${title}</dt>
-          <dd>${data[key].toLocaleString('ru-RU')}</dd>
-        </div>`,
-    )}
+          ([key, title]) =>
+            html`<div>
+              <dt>${title}</dt>
+              <dd>${data[key].toLocaleString('ru-RU')}</dd>
+            </div>`,
+        )}
       </dl>`
     : nothing;
 }
@@ -71,6 +71,8 @@ class StackAccount extends LitElement {
       hass: { attribute: false },
       account: { attribute: false },
       addTrackId: { attribute: false },
+      native: { attribute: false },
+      playable: { attribute: false },
       canOpenActions: { type: Boolean, attribute: false },
       refreshToken: { attribute: false },
       _profileState: { state: true },
@@ -545,11 +547,11 @@ class StackAccount extends LitElement {
                   loading="lazy"
                   src=${data.avatar_url}
                   @error=${(event) => {
-              event.target.hidden = true;
-            }}
+                    event.target.hidden = true;
+                  }}
                   @load=${(event) => {
-              event.target.hidden = false;
-            }}
+                    event.target.hidden = false;
+                  }}
                 />`
               : nothing
           }
@@ -605,11 +607,16 @@ class StackAccount extends LitElement {
 
   _navigation() {
     if (!this._connected) return nothing;
-    const items = [['summary', 'Обзор'], ...sections, ...moreSections].map(([id, label]) => ({ id, label }));
+    const items = [
+      ['summary', 'Обзор'],
+      ...sections,
+      ...moreSections.filter(([key]) => this.native || !['episodes', 'podcasts'].includes(key)),
+    ].map(([id, label]) => ({ id, label }));
     return html`<button
         class="action"
         ?disabled=${!!this._busy || !!this._draft}
-        @click=${() => this._emit('flow')}
+        ?hidden=${!this.playable}
+        @click=${() => this.playable && this._emit('flow')}
       >
         Мой поток
       </button>
@@ -619,11 +626,11 @@ class StackAccount extends LitElement {
         .current=${this._section || 'summary'}
         .disabled=${!!this._busy || !!this._draft}
         @sberstack-tab=${(e) => {
-        const key = e.detail.id;
-        if (key === 'summary') this._reset();
-        else if (sections.some(([id]) => id === key)) this._loadLists(key);
-        else this._loadPanel(key);
-      }}
+          const key = e.detail.id;
+          if (key === 'summary') this._reset();
+          else if (sections.some(([id]) => id === key)) this._loadLists(key);
+          else this._loadPanel(key);
+        }}
         ><div slot=${this._section || 'summary'}>
           ${this._section ? this._view() : html`<p>Выберите раздел своей библиотеки.</p>`}
         </div></sberstack-tabs
@@ -679,31 +686,31 @@ class StackAccount extends LitElement {
       ['artist', 'Артисты'],
     ];
     return html` ${groups.map(([kind, title]) => {
-        const rows = data[kind + 's'];
-        return rows?.length
-          ? html`<strong>${title}</strong> ${rows.map(
-            (item) =>
-              html`<div class="item">
-                ${this._caption(item)}
-                <button
-                  class="action"
-                  aria-label=${'Вернуть из скрытых — ' + item.title}
-                  ?disabled=${!!this._busy}
-                  @click=${() => this._remove(kind, item)}
-                >
-                  Вернуть
-                </button>
-              </div>`,
-          )}`
-          : nothing;
-      })}
+      const rows = data[kind + 's'];
+      return rows?.length
+        ? html`<strong>${title}</strong> ${rows.map(
+              (item) =>
+                html`<div class="item">
+                  ${this._caption(item)}
+                  <button
+                    class="action"
+                    aria-label=${'Вернуть из скрытых — ' + item.title}
+                    ?disabled=${!!this._busy}
+                    @click=${() => this._remove(kind, item)}
+                  >
+                    Вернуть
+                  </button>
+                </div>`,
+            )}`
+        : nothing;
+    })}
     ${
-        data.next_offset != null
-          ? this._button('Показать ещё', () => this._loadPanel('hidden', data.next_offset))
-          : !data.tracks?.length && !data.artists?.length
-            ? html`<p>Нет скрытых треков и артистов.</p>`
-            : nothing
-      }`;
+      data.next_offset != null
+        ? this._button('Показать ещё', () => this._loadPanel('hidden', data.next_offset))
+        : !data.tracks?.length && !data.artists?.length
+          ? html`<p>Нет скрытых треков и артистов.</p>`
+          : nothing
+    }`;
   }
 
   _podcasts(data) {
@@ -713,35 +720,35 @@ class StackAccount extends LitElement {
       return html`<p>${episodes ? 'В истории пока нет выпусков.' : 'В коллекции пока нет подкастов.'}</p>`;
     return html` ${episodes ? html`<p>Выпуски из истории. Воспроизведение на колонке экспериментальное.</p>` : nothing}
     ${rows.map(
-        (item) =>
-          html`<div class="item">
-            <button
-              class="open grow"
-              ?disabled=${!!this._busy}
-              aria-label=${(episodes ? 'Воспроизвести выпуск ' : 'Открыть подкаст ') + item.title}
-              @click=${() => this._emit(episodes ? 'play' : 'podcast', item)}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d=${episodes ? 'M7 5l11 7-11 7Z' : 'M9 5l7 7-7 7'}></path>
-              </svg>
-              ${this._caption(item)}
-              ${
-            episodes && item.duration > 0
-              ? html`<small>
-                  ${Math.floor(item.duration / 60)}:${String(Math.floor(item.duration % 60)).padStart(2, '0')}
-                </small>`
-              : nothing
-          }
-            </button>
+      (item) =>
+        html`<div class="item">
+          <button
+            class="open grow"
+            ?disabled=${!!this._busy}
+            aria-label=${(episodes ? 'Воспроизвести выпуск ' : 'Открыть подкаст ') + item.title}
+            @click=${() => this._emit(episodes ? 'play' : 'podcast', item)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d=${episodes ? 'M7 5l11 7-11 7Z' : 'M9 5l7 7-7 7'}></path>
+            </svg>
+            ${this._caption(item)}
             ${
-          episodes
-            ? nothing
-            : this._icon('Убрать из коллекции — ' + item.title, 'M5 12h14', () =>
-                this._remove('podcast', item),
-              )
-        }
-          </div>`,
-      )}`;
+                episodes && item.duration > 0
+                  ? html`<small>
+                      ${Math.floor(item.duration / 60)}:${String(Math.floor(item.duration % 60)).padStart(2, '0')}
+                    </small>`
+                  : nothing
+              }
+          </button>
+          ${
+              episodes
+                ? nothing
+                : this._icon('Убрать из коллекции — ' + item.title, 'M5 12h14', () =>
+                    this._remove('podcast', item),
+                  )
+            }
+        </div>`,
+    )}`;
   }
 
   _renderPanel() {
@@ -871,46 +878,47 @@ class StackAccount extends LitElement {
       ${this._playlistTools()}
       <div
         @open=${(event) => {
-        event.stopPropagation();
-        this._emit('play', event.detail.track);
-      }}
+          event.stopPropagation();
+          if (this.playable) this._emit('play', event.detail.track);
+        }}
       >
         ${rows.map(
           ({ track, index }, n) =>
             html` <div class="track">
               <sberstack-sound-track-row
                 class="grow"
+                .disabled=${!this.playable}
                 .track=${track}
                 .index=${this._draft ? index + 1 : track.position}
               >
               </sberstack-sound-track-row>
               ${
-              this._draft
-                ? html`
-                    ${this._icon(
-                'Выше — ' + track.title,
-                'M5 15l7-7 7 7',
-                () => this._move(index, rows[n - 1].index),
-                n === 0,
-              )}
-                    ${this._icon(
-                'Ниже — ' + track.title,
-                'M5 9l7 7 7-7',
-                () => this._move(index, rows[n + 1].index),
-                n === rows.length - 1,
-              )}
-                    ${this._icon('Убрать — ' + track.title, 'M6 6l12 12M6 18L18 6', () =>
-                this._move(index, null),
-              )}
-                  `
-                : this.canOpenActions && !this._dialog
-                  ? this._icon(
-                      'Действия с треком — ' + (track.title || track.position),
-                      'M4 12h.5M12 12h.5M20 12h.5',
-                      () => this._emit('actions', track),
-                    )
-                  : nothing
-            }
+                this._draft
+                  ? html`
+                      ${this._icon(
+                      'Выше — ' + track.title,
+                      'M5 15l7-7 7 7',
+                      () => this._move(index, rows[n - 1].index),
+                      n === 0,
+                    )}
+                      ${this._icon(
+                      'Ниже — ' + track.title,
+                      'M5 9l7 7 7-7',
+                      () => this._move(index, rows[n + 1].index),
+                      n === rows.length - 1,
+                    )}
+                      ${this._icon('Убрать — ' + track.title, 'M6 6l12 12M6 18L18 6', () =>
+                      this._move(index, null),
+                    )}
+                    `
+                  : this.canOpenActions && !this._dialog
+                    ? this._icon(
+                        'Действия с треком — ' + (track.title || track.position),
+                        'M4 12h.5M12 12h.5M20 12h.5',
+                        () => this._emit('actions', track),
+                      )
+                    : nothing
+              }
             </div>`,
         )}
       </div>
@@ -1002,7 +1010,7 @@ class StackAccount extends LitElement {
           position: relative;
           width: 38px;
           height: 38px;
-          border-radius: 50%;
+          border-radius: 0;
           overflow: hidden;
           display: grid;
           place-items: center;
@@ -1108,7 +1116,7 @@ class StackAccount extends LitElement {
         }
         .open {
           border: 0;
-          border-radius: var(--_radius);
+          border-radius: 0;
           background: transparent;
           color: var(--_text);
           padding: 4px 0;
@@ -1143,7 +1151,7 @@ class StackAccount extends LitElement {
           padding: 6px 10px;
           font-size: 16px;
           min-height: 44px;
-          border-radius: var(--_radius);
+          border-radius: 0;
           border: 1px solid var(--_line);
           background: var(--_surface);
           color: var(--_text);
@@ -1157,7 +1165,7 @@ class StackAccount extends LitElement {
           padding: 0;
           width: 44px;
           height: 44px;
-          border-radius: var(--_radius);
+          border-radius: 0;
           color: var(--_secondary);
           background: transparent;
           display: grid;

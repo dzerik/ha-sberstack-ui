@@ -153,7 +153,7 @@ export class SberHomeSettings extends Localized(LitElement) {
 
   static get styles() {
     return [panelBase, css`
-      :host { display: block; padding: 22px 20px; max-width: 600px; }
+      :host { display: block; padding: 22px 20px; width: 100%; box-sizing:border-box; }
       .field { margin-bottom: 16px; }
       label { display: block; margin-bottom: 4px; color: var(--primary-text-color); font-size: 14px; }
       .hint { color: var(--secondary-text-color); font-size: 12px; margin-top: 4px; }

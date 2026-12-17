@@ -259,7 +259,7 @@ class StackActions extends LitElement {
           overscroll-behavior: contain;
           padding: 18px;
           border: 1px solid var(--_line);
-          border-radius: var(--_radius);
+          border-radius: 0;
           background: var(--_surface);
           color: var(--_text);
           font: inherit;
@@ -345,7 +345,7 @@ class StackActions extends LitElement {
           background: var(--_surface);
           color: inherit;
           border: 1px solid var(--_line);
-          border-radius: var(--_radius);
+          border-radius: 0;
           padding: 9px;
           min-height: 42px;
           font: inherit;

@@ -50,14 +50,14 @@ export class SberHomeStatusCard extends Localized(LitElement) {
       }
       .card {
         background: var(--sh-surface); border: 1px solid var(--sh-line);
-        border-radius: var(--sh-radius); padding: 16px; min-width: 0;
+        border-radius: 0; padding: 16px; min-width: 0;
       }
       .card h3 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
       .health { margin-bottom: 16px; }
       .health-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
       .badge {
         padding: 2px 10px;
-        border-radius: 12px;
+        border-radius: 0;
         font-size: 12px;
         font-weight: 600;
       }

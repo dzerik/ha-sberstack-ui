@@ -56,8 +56,18 @@ test('Дом загружает весь граф одной версии, со�
     await page.setViewportSize({width,height:800});
     await page.evaluate(() => new Promise(requestAnimationFrame));
     assert.deepEqual(await page.getByRole('tablist').evaluateAll(lists =>
-      lists.map(node => node.getAttribute('aria-orientation'))), ['vertical','vertical']);
+      lists.map(node => node.getAttribute('aria-orientation'))), ['horizontal']);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(width));
+    const search = await page.getByRole('searchbox').boundingBox();
+    const category = await page.locator('sberstack-house-device-picker select').boundingBox();
+    const first = await button(page, 'Лампа').boundingBox();
+    if (width <= 360) {
+      assert.ok(category.y > search.y, 'Категории на второй строке');
+      assert.ok(first.y < 350, 'Список устройств виден на первом экране телефона');
+    } else if (width >= 1000) {
+      assert.ok(Math.abs(search.y - category.y) < 10, 'Фильтры в одной строке');
+      assert.ok(first.x < 140, 'Таблица не сдвинута лишней боковой панелью');
+    }
   }
   const homes = page.locator('sberstack-house-home-switcher select');
   await homes.selectOption('two');

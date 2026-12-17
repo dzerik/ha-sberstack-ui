@@ -291,7 +291,7 @@ class SberTraces extends LitElement {
       css`
         .section {
           background: var(--card-background-color);
-          border-radius: 8px;
+          border-radius: 0;
           padding: 16px;
           margin-bottom: 16px;
         }
@@ -310,7 +310,7 @@ class SberTraces extends LitElement {
           background: var(--error-color, #f44336);
           color: white;
           border: none;
-          border-radius: 4px;
+          border-radius: 0;
           padding: 6px 12px;
           cursor: pointer;
         }
@@ -331,7 +331,7 @@ class SberTraces extends LitElement {
         }
         .trace {
           border: 1px solid var(--divider-color);
-          border-radius: 4px;
+          border-radius: 0;
           margin-bottom: 6px;
           overflow: hidden;
         }
@@ -383,7 +383,7 @@ class SberTraces extends LitElement {
         .status-badge {
           grid-area: status;
           padding: 2px 8px;
-          border-radius: 12px;
+          border-radius: 0;
           font-size: 0.75em;
           font-weight: 600;
           text-align: center;
@@ -434,7 +434,7 @@ class SberTraces extends LitElement {
           border: 1px solid var(--divider-color);
           color: var(--primary-text-color);
           padding: 1px 6px;
-          border-radius: 10px;
+          border-radius: 0;
           font-size: 0.9em;
           font-weight: 600;
         }

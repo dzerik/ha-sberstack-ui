@@ -2,7 +2,7 @@ const q = new URL(import.meta.url).search;
 const { html, css, base, controls, define, LitElement, icon, nothing } = await import('./ui.js' + q);
 const { sections, selectPage, modulesFor, inspectModules, routeParts } = await import('./model.js' + q);
 await Promise.all([import('./blocks.js' + q), import('./workspace.js' + q)]);
-const { choices } = await import('./card-config.js' + q);
+const { choices, outputs } = await import('./card-config.js' + q);
 const texts = {
   ru: {
     devices: 'Устройства',
@@ -80,7 +80,7 @@ function viewFor(host, navigated) {
     /* Optional preference */
   }
   const targets = ids.includes('music')
-    ? choices(hass, 'player')
+    ? outputs(hass, modules)
     : modules.sberhome
       ? choices(hass, 'player').filter(([id]) => hass.entities?.[id]?.platform === 'sberhome')
       : [];
@@ -146,23 +146,23 @@ define(
           background: var(--_tint);
           width: 42px;
           height: 42px;
-          border-radius: var(--_radius);
+          border-radius: 0;
         }
         .logo {
           width: 34px;
           height: 34px;
-          color: #a6ffcf;
-          background: #00664e;
-          border-radius: 11px;
+
+          background: transparent;
+          color: var(--_accent);
+          border-radius: 0;
         }
         main {
           display: grid;
           align-items: start;
           gap: 24px;
-          padding: 36px 24px;
-          max-width: 1060px;
-          grid-template-columns: 220px minmax(0, 1fr);
-          margin: auto;
+          padding: clamp(12px, 1.6cqw, 24px);
+          width: 100%;
+          grid-template-columns: minmax(0, 1fr);
         }
         article:only-child {
           grid-column: 1 / -1;
@@ -171,8 +171,8 @@ define(
           background: var(--_surface);
           border: 1px solid var(--_line);
           padding: clamp(16px, 3cqw, 30px);
-          box-shadow: 0 6px 16px #11342804;
-          border-radius: 20px;
+          box-shadow: none;
+          border-radius: 0;
           min-width: 0;
         }
         h1 {
@@ -228,7 +228,154 @@ define(
         }
         .mini {
           margin: 12px 0;
-          max-width: 620px;
+          width: 100%;
+        }
+        .work article {
+          padding: 0;
+          box-shadow: none;
+          background: transparent;
+          border: 0;
+          border-radius: 0;
+        }
+        .work main {
+          padding: clamp(8px, 1.3cqw, 20px);
+        }
+        .work {
+          width: 100%;
+          min-height: 100%;
+        }
+        .mini summary {
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          font-weight: 550;
+          min-height: 44px;
+        }
+        .mini summary span {
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+        .mini summary svg:last-child {
+          margin-left: auto;
+          transform: rotate(90deg);
+        }
+        .mini summary::marker {
+          content: '';
+        }
+        .mini[open] summary svg:last-child {
+          transform: rotate(-90deg);
+        }
+        .mini sberstack-player {
+          display: block;
+          width: min(460px, 100%);
+          margin-top: 8px;
+        }
+        .listening {
+          min-height: 100%;
+          background: radial-gradient(ellipse at 12% 0%, #24243c66, transparent 58%), #0e1016;
+          --ss-text: #f9f9ff;
+          --ss-secondary: #b5b8ca;
+          --ss-surface: #1b1e28;
+          --ss-line: #ffffff19;
+          --ss-accent: #a8e7cb;
+          --ss-focus: #b4ffdb;
+          --primary-text-color: var(--ss-text);
+          --secondary-text-color: var(--ss-secondary);
+          --primary-color: var(--ss-accent);
+          --card-background-color: var(--ss-surface);
+          --divider-color: var(--ss-line);
+          --text-primary-color: #121621;
+          --primary-background-color: #0e1016;
+          --secondary-background-color: #292b36;
+          color: var(--ss-text);
+          color-scheme: dark;
+        }
+        .listening header {
+          background: transparent;
+          min-height: 66px;
+          display: flex;
+          gap: 12px;
+          padding-inline: clamp(14px, 2.4cqw, 44px);
+          border-color: #ffffff12;
+        }
+        .listening main {
+          display: block;
+          max-width: none;
+          padding: 0 clamp(14px, 2.4cqw, 44px) 36px;
+        }
+        .listening article {
+          padding: 0;
+          border: 0;
+          background: none;
+          box-shadow: none;
+        }
+        .listening h1,
+        .work h1 {
+          position: absolute;
+          height: 1px;
+          width: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+          margin: 0;
+        }
+        sberstack-nav {
+          min-width: 0;
+          margin-inline: auto;
+        }
+        @container (max-width:979px) {
+          header {
+            flex-wrap: wrap;
+            padding-block: 9px;
+          }
+          header sberstack-nav {
+            margin-right: 0;
+            margin-left: auto;
+          }
+        }
+        @container (max-width:540px) {
+          header strong {
+            display: none;
+          }
+          header {
+            gap: 7px;
+            min-height: 52px;
+            padding-block: 6px;
+            font-size: 15px;
+          }
+        }
+        @container (max-width:979px) {
+          .listening header {
+            flex-wrap: wrap;
+            padding-block: 9px;
+          }
+          .listening sberstack-nav {
+            margin-right: 0;
+            margin-left: auto;
+          }
+        }
+        @container (max-width:540px) {
+          .listening header {
+            gap: 7px;
+            min-height: 52px;
+            padding-block: 6px;
+            font-size: 15px;
+          }
+          .listening header strong {
+            display: none;
+          }
+          .listening main {
+            padding-inline: 10px;
+          }
+          .listening .logo {
+            width: 30px;
+            height: 30px;
+          }
+          .listening sberstack-nav {
+            font-size: 13px;
+          }
         }
         sberstack-state + sberstack-state {
           margin-top: 12px;
@@ -375,6 +522,8 @@ define(
       const { t, modules, current } = view;
       if (current === 'overview') return this._overview(view);
       if (current === 'devices') return this.devices(view);
+      if (current === 'music' && !this.hass.states && modules.zvuk)
+        return html`<sberstack-state .message=${t.zvuk}></sberstack-state>`;
       if (['home', 'bridge', 'diagnostics'].includes(current) && this.hass.connection)
         return html`<sberstack-workspace
           .hass=${this.hass}
@@ -383,8 +532,7 @@ define(
           .modules=${modules}
           .route=${this.route}
         ></sberstack-workspace>`;
-      if (current === 'music' && modules.zvuk)
-        return html`<sberstack-state .message=${modules.sboom_ha ? t.together : t.zvuk}></sberstack-state>`;
+
       return nothing;
     }
 
@@ -394,31 +542,45 @@ define(
       const { current, items, t } = view;
       if (this.report?.pending)
         return html`<sberstack-state kind="busy" .message=${t.pending}></sberstack-state>`;
-      return html`<header>
+      const music = current === 'music';
+      const nav =
+        items.length > 1
+          ? html`<sberstack-nav inline .items=${items} .current=${current} .label=${t.nav}></sberstack-nav>`
+          : nothing;
+      return html`<div
+        class=${music ? 'listening' : ['overview', 'devices'].includes(current) ? 'shell' : 'work'}
+      >
+        <header>
           <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
-          <span class="logo">${icon('stack')}</span><strong>SberStack</strong>
+          <span class="logo">${icon('stack')}</span><strong>SberStack</strong>${nav}
         </header>
         <main>
-          ${items.length > 1 ? html`<sberstack-nav .items=${items} .current=${current} .label=${t.nav}></sberstack-nav>` : nothing}
           <article>
             <h1>${t[current]}</h1>
             ${this.report?.problems.length ? html`<sberstack-state kind="error" .message=${t.incompatible + ' · ' + this.report.problems.join(', ')}></sberstack-state><button @click=${() => this.inspect(true)}>${t.retry}</button>` : nothing}
             ${
               current !== 'music' && this.output && view.targets.some(([id]) => id === this.output)
-                ? html`<div class="mini">
+                ? html`<details class="mini">
+                    <summary>
+                      ${icon('music')}<span
+                        >${this.hass.states[this.output].attributes.friendly_name || this.output} ·
+                        ${this.hass.states[this.output].attributes.media_title || t.music}</span
+                      >${icon('arrow')}
+                    </summary>
                     <sberstack-player
                       .inPanel=${true}
                       .hass=${this.hass}
                       .config=${{ entity: this.output, compact: true }}
                     ></sberstack-player>
                     ${view.items.some((i) => i.id === 'music') ? html`<a href="/sberstack/music">${t.music}${icon('arrow')}</a>` : nothing}
-                  </div>`
+                  </details>`
                 : nothing
             }
             ${this._section(view)}
             ${this.hass.states && !['devices', 'diagnostics'].includes(current) ? html`<sberstack-blocks .output=${this.output} @sberstack-output=${(e) => this.selectOutput(e.detail)} .hass=${this.hass} .modules=${view.modules} .page=${current}></sberstack-blocks>` : nothing}
           </article>
-        </main>`;
+        </main>
+      </div>`;
     }
   },
 );

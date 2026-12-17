@@ -48,11 +48,11 @@ async function mount(t) {
   });
   return p;
 }
-test('diagnostic sources are lazy, vertical, and cleared on losing admin status', async (t) => {
+test('diagnostic sources are lazy, horizontal, and cleared on losing admin status', async (t) => {
   const p = await mount(t);
   await p.locator('sberstack-house').getByText('/diagnostics/home/debug').waitFor();
   assert.equal(await p.locator('sberstack-gate').count(), 0);
-  assert.equal(await p.getByRole('tablist').getAttribute('aria-orientation'), 'vertical');
+  assert.equal(await p.getByRole('tablist').getAttribute('aria-orientation'), 'horizontal');
   await p.getByRole('tab', { name: 'Мост' }).click();
   await p.getByText('/diagnostics/bridge', { exact: true }).waitFor();
   await p.evaluate(() => {

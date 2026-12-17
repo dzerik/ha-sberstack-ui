@@ -1,5 +1,5 @@
 const version = new URL(import.meta.url).search;
-const { LitElement, html, css, nothing, base, controls, define } = await import('../ui.js' + version);
+const { LitElement, html, css, base, define } = await import('../ui.js' + version);
 
 class StackTrackRow extends LitElement {
   static get properties() {
@@ -7,6 +7,9 @@ class StackTrackRow extends LitElement {
       track: { type: Object },
       index: { type: Number },
       active: { type: Boolean, reflect: true },
+      navigable: { type: Boolean },
+      disabled: { type: Boolean, reflect: true },
+      _failedCover: { state: true },
     };
   }
 
@@ -17,19 +20,13 @@ class StackTrackRow extends LitElement {
     this.active = false;
   }
 
-  /** Нормализует artists (массив строк | объектов | строку) в единую строку. */
-  _artistLine() {
-    const a = this.track?.artists;
-    if (Array.isArray(a)) {
-      const line = a
-        .map((x) => (typeof x === 'string' ? x : x?.title || x?.name || ''))
-        .filter(Boolean)
-        .join(', ');
-      if (line) return line;
-    }
-    if (typeof a === 'string' && a) return a;
-    // fallback для элементов поиска: singular artist / subtitle
-    return this.track?.artist || this.track?.subtitle || '';
+  _artists() {
+    const t = this.track;
+    const values = Array.isArray(t.artists) ? t.artists : [t.artists || t.artist];
+    const names = values
+      .map((a) => ({ id: a?.id, title: typeof a === 'string' ? a : a?.title || a?.name }))
+      .filter((a) => a.title);
+    return names.length || !t.subtitle ? names : [{ title: t.subtitle }];
   }
 
   /** Секунды → mm:ss (пусто, если длительность не задана/некорректна). */
@@ -51,7 +48,7 @@ class StackTrackRow extends LitElement {
   _open() {
     const t = this._pressed || this.track;
     this._pressed = null;
-    if (!t) return;
+    if (!t || this.disabled) return;
     this.dispatchEvent(
       new CustomEvent('open', {
         detail: { track: t },
@@ -61,12 +58,10 @@ class StackTrackRow extends LitElement {
     );
   }
 
-  _onKeydown(e) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      this._pressed = this.track;
-      this._open();
-    }
+  _navigate(event, item) {
+    event.stopPropagation();
+    this._pressed = null;
+    this.dispatchEvent(new CustomEvent('open', { detail: { item }, bubbles: true, composed: true }));
   }
 
   static get styles() {
@@ -84,7 +79,7 @@ class StackTrackRow extends LitElement {
         align-items: center;
         gap: 12px;
         padding: 8px;
-        border-radius: var(--_radius);
+        border-radius: 0;
         border-left: 2px solid transparent;
         cursor: pointer;
         user-select: none; /* текст не должен «съедать» одиночный тап */
@@ -97,17 +92,17 @@ class StackTrackRow extends LitElement {
       }
 
       .row:hover {
-        background: var(--_tint);
+        background: var(--sb-elev-2, var(--_tint));
       }
 
-      .row:focus-visible {
-        outline: 2px solid var(--_accent);
+      .row:has(.title:focus-visible) {
+        outline: 2px solid var(--sb-accent, var(--_accent));
         outline-offset: -2px;
       }
 
       :host([active]) .row {
-        background: var(--_tint);
-        border-left-color: var(--_accent);
+        background: var(--sb-glow-soft, var(--_tint));
+        border-left-color: var(--sb-accent, var(--_accent));
       }
 
       /* --- Левый слот: номер ИЛИ обложка --- */
@@ -121,19 +116,19 @@ class StackTrackRow extends LitElement {
       .num {
         width: 32px;
         text-align: center;
-        font-family: ui-monospace, monospace;
+        font-family: var(--sb-mono, ui-monospace), monospace;
         font-size: 13px;
         font-variant-numeric: tabular-nums;
-        color: var(--_secondary);
+        color: var(--sb-ink-faint, var(--_secondary));
       }
 
       .cover {
         position: relative;
         width: 40px;
         height: 40px;
-        border-radius: var(--_radius);
+        border-radius: 0;
         overflow: hidden;
-        background: var(--_tint);
+        background: var(--sb-elev-2, var(--_tint));
       }
 
       .cover img {
@@ -150,7 +145,7 @@ class StackTrackRow extends LitElement {
         display: flex;
         align-items: center;
         justify-content: center;
-        color: var(--_secondary);
+        color: var(--sb-ink-faint, var(--_secondary));
       }
 
       .ph svg {
@@ -171,20 +166,45 @@ class StackTrackRow extends LitElement {
       .title {
         font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
         font-size: 14px;
-        color: var(--_text);
+        color: var(--sb-ink, var(--_text));
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      button {
+        padding: 0;
+        margin: 0;
+        text-align: left;
+        background: none;
+        color: inherit;
+        font: inherit;
+        border: 0;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--sb-accent, var(--_accent));
+        outline-offset: -2px;
+      }
+      .title:focus-visible {
+        outline: none;
+      }
+      :host([disabled]) .row,
+      button:disabled {
+        cursor: default;
+      }
+      .artist button:hover {
+        color: var(--sb-ink, var(--_text));
+        text-decoration: underline;
+      }
 
       :host([active]) .title {
         font-weight: 600;
-        color: var(--_text);
+        color: var(--sb-ink, var(--_text));
       }
 
       .artist {
         font-size: 12px;
-        color: var(--_secondary);
+        color: var(--sb-ink-dim, var(--_secondary));
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -199,24 +219,24 @@ class StackTrackRow extends LitElement {
       }
 
       .badge {
-        font-family: ui-monospace, monospace;
+        font-family: var(--sb-mono, ui-monospace), monospace;
         font-size: 9px;
         font-weight: 700;
         line-height: 1;
         letter-spacing: 0.02em;
-        color: var(--_secondary);
-        border: 1px solid var(--_line);
-        border-radius: 3px;
+        color: var(--sb-ink-faint, var(--_secondary));
+        border: 1px solid var(--sb-line, var(--_line));
+        border-radius: 0;
         padding: 2px 4px;
       }
 
       .dur {
         min-width: 34px;
         text-align: right;
-        font-family: ui-monospace, monospace;
+        font-family: var(--sb-mono, ui-monospace), monospace;
         font-size: 12px;
         font-variant-numeric: tabular-nums;
-        color: var(--_secondary);
+        color: var(--sb-ink-dim, var(--_secondary));
       }
 
       /* Эквалайзер текущего трека */
@@ -230,8 +250,8 @@ class StackTrackRow extends LitElement {
 
       .eq span {
         flex: 1;
-        background: var(--_accent);
-        border-radius: 1px;
+        background: var(--sb-accent, var(--_accent));
+        border-radius: 0;
         transform-origin: bottom;
         animation: eq 1s ease-in-out infinite;
       }
@@ -297,20 +317,30 @@ class StackTrackRow extends LitElement {
     if (!t) return html``;
 
     const hasIndex = this.index != null && this.index !== '';
-    const artists = this._artistLine();
+    const artists = this._artists();
+    const names = artists.map((a) => a.title).join(', ');
     const dur = this._duration();
     const title = t.title || (hasIndex ? '—' : `#${t.id ?? t.track_id ?? ''}`);
+    const album = t.release_id || t.album?.id;
+    const cover =
+      t.cover_url?.startsWith('https://') && this._failedCover !== t.cover_url
+        ? html`<img
+            src=${t.cover_url}
+            alt=""
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            @error=${() => (this._failedCover = t.cover_url)}
+          />`
+        : html`<div class="ph" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" /></svg>
+          </div>`;
 
     return html`
       <div
         class="row"
-        role="button"
-        tabindex="0"
-        aria-current=${this.active ? 'true' : 'false'}
-        aria-label=${`${title}${artists ? ' — ' + artists : ''}`}
         @pointerdown=${this._onPointerDown}
+        @pointercancel=${() => (this._pressed = null)}
         @click=${this._open}
-        @keydown=${this._onKeydown}
       >
         <div class="lead">
           ${
@@ -318,23 +348,46 @@ class StackTrackRow extends LitElement {
               ? html`<div class="num">${this.index}</div>`
               : hasIndex && this.active
                 ? html`<div class="eq" aria-hidden="true"><span></span><span></span><span></span></div>`
-                : html`<div class="cover">
-                    ${
-                  t.cover_url
-                    ? html`<img src=${t.cover_url} alt="" loading="lazy" />`
-                    : html`<div class="ph" aria-hidden="true">
-                        <svg viewBox="0 0 24 24">
-                          <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
-                        </svg>
-                      </div>`
-                }
-                  </div>`
+                : this.navigable && album
+                  ? html`<button
+                      class="cover"
+                      aria-label=${'К альбому · ' + title}
+                      @click=${(e) => this._navigate(e, { id: album, type: 'release' })}
+                    >
+                      ${cover}
+                    </button>`
+                  : html`<div class="cover">${cover}</div>`
           }
         </div>
 
         <div class="info">
-          <div class="title">${title}</div>
-          ${artists ? html`<div class="artist">${artists}</div>` : ''}
+          <button
+            class="title"
+            ?disabled=${this.disabled}
+            aria-current=${String(this.active)}
+            aria-label=${names ? title + ' — ' + names : title}
+            @keydown=${() => (this._pressed = null)}
+          >
+            <span>${title}</span>
+          </button>
+          ${
+            names
+              ? html`<div class="artist">
+                  ${
+                    this.navigable
+                      ? artists.map(
+                          (a, i) =>
+                            html`${i ? ', ' : ''}<button
+                                @click=${(e) => this._navigate(e, { ...a, type: 'artist' })}
+                              >
+                                ${a.title}
+                              </button>`,
+                        )
+                      : names
+                  }
+                </div>`
+              : ''
+          }
         </div>
 
         <div class="meta">

@@ -517,7 +517,7 @@ class StackTools extends LitElement {
           font: inherit;
           box-sizing: border-box;
           border: 0;
-          border-radius: var(--_radius);
+          border-radius: 0;
           min-height: 42px;
         }
         button {
@@ -626,7 +626,7 @@ class StackTools extends LitElement {
           flex: none;
           width: 7px;
           height: 7px;
-          border-radius: 50%;
+          border-radius: 0;
           background: var(--_secondary);
         }
         .connections .online::before {

@@ -52,19 +52,19 @@ export class SberhomeVoiceView extends Localized(LitElement) {
       .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; }
       select, textarea {
         min-width: 0; min-height: 40px; width: 100%; padding: 8px 12px;
-        border: 1px solid var(--sh-line); border-radius: 8px;
+        border: 1px solid var(--sh-line); border-radius: 0;
         font-weight: 400; background: var(--sh-surface);
       }
       textarea { resize: vertical; }
       .sources {
-        display: flex; padding: 3px; border-radius: 10px;
+        display: flex; padding: 3px; border-radius: 0;
         background: var(--sh-hover); border: 1px solid var(--sh-line);
       }
       .sources label { flex: 1; position: relative; min-width: 0; }
       .sources input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
       .sources span {
         display: grid; place-items: center; padding: 8px; min-height: 38px;
-        border: 1px solid transparent; border-radius: 7px; color: var(--sh-muted);
+        border: 1px solid transparent; border-radius: 0; color: var(--sh-muted);
       }
       .sources input:checked + span {
         background: var(--sh-surface); border-color: var(--sh-line); font-weight: 600; color: var(--sh-accent);

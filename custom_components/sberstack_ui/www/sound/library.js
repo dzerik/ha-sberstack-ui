@@ -1,7 +1,7 @@
 const v = new URL(import.meta.url).search;
 const { html, css, base, controls, define, LitElement, nothing } = await import('../ui.js' + v);
 const { destination } = await import('../music.js' + v);
-const { choices } = await import('../card-config.js' + v);
+const { playbackFor } = await import('../card-config.js' + v);
 const { musicItem } = await import('./music.js' + v);
 await Promise.all(
   ['../kit', './account', './actions', './tools', './history', './tile', './track-row', './zvuk-actions'].map(
@@ -26,10 +26,6 @@ const errors = {
   unsupported_player: 'Выбранный плеер не поддерживает поток.',
   unconfirmed: 'Плеер не подтвердил запуск. Проверьте оба устройства.',
 };
-const isExternal = (h, id) =>
-  h.entities?.[id]?.platform !== 'sboom_ha' &&
-  !!(h.states[id]?.attributes.supported_features & 512) &&
-  h.states[id]?.state !== 'unavailable';
 function label(item) {
   const artists = Array.isArray(item.artists)
     ? item.artists.map((a) => a.title || a.name || a).join(', ')
@@ -50,7 +46,6 @@ class Library extends LitElement {
     account: { state: true },
     selected: { state: true },
     add: { state: true },
-    transfer: { state: true },
     query: { state: true },
     transcode: { state: true },
   };
@@ -100,7 +95,7 @@ class Library extends LitElement {
       .item img {
         width: 44px;
         height: 44px;
-        border-radius: var(--_radius);
+        border-radius: 0;
         object-fit: cover;
       }
       .current {
@@ -112,7 +107,7 @@ class Library extends LitElement {
       .detail {
         padding: 12px;
         background: var(--_tint);
-        border-radius: var(--_radius);
+        border-radius: 0;
       }
       .check {
         display: flex;
@@ -134,15 +129,10 @@ class Library extends LitElement {
     `,
   ];
   get native() {
-    return !!this.modules?.sboom_ha && this.hass.entities?.[this.entity]?.platform === 'sboom_ha';
+    return playbackFor(this.hass, this.entity, this.modules).local;
   }
   get output() {
-    return (
-      !!this.entity &&
-      !!this.hass.states[this.entity] &&
-      this.hass.states[this.entity].state !== 'unavailable' &&
-      (this.native || (this.modules.zvuk && isExternal(this.hass, this.entity)))
-    );
+    return playbackFor(this.hass, this.entity, this.modules).playable;
   }
   get scope() {
     return JSON.stringify([
@@ -170,10 +160,7 @@ class Library extends LitElement {
     if (!this.hass || !this.modules || !this.section || this.key === this.scope) return;
     const owner = this.hass.user?.id,
       keep =
-        this.owner === owner &&
-        this.last === this.section &&
-        this.modules.zvuk &&
-        ['music', 'discover', 'spoken'].includes(this.section);
+        this.owner === owner && this.last === this.section && this.modules.zvuk && this.section === 'spoken';
     this.owner = owner;
     this.last = this.section;
     this.key = this.scope;
@@ -185,7 +172,6 @@ class Library extends LitElement {
     }
     this.busy = false;
     this.error = '';
-    this.transfer = '';
     this.transcode = false;
     this.selected = this.add = this.home = this.tools = this.queue = this.account = null;
     this.targets = [];
@@ -244,13 +230,9 @@ class Library extends LitElement {
   }
   init() {
     const s = this.section;
-    if (s === 'discover')
-      return this.run(async (wait) => {
-        this.data = await wait(this.ws('zvuk/music', { action: 'discover' }));
-      });
     if (s === 'library') return this.fetchAccount();
     if (!this.output) return;
-    if (s === 'queue') return this.run((wait) => this.refreshQueue(wait));
+    if (this.native && s === 'queue') return this.run((wait) => this.refreshQueue(wait));
     if (this.native && s === 'history') return this.run((wait) => this.resolve(wait));
     if (this.native && s === 'tools') return this.run((wait) => this.equipment(wait));
   }
@@ -266,22 +248,8 @@ class Library extends LitElement {
     this.pages = [];
     this.data = this.selected = null;
     this.run(async (wait) => {
-      if (this.section === 'spoken') {
+      if (this.section === 'spoken' && this.native)
         this.data = await wait(this.ws('zvuk/music', { action: 'spoken_search', query }));
-        return;
-      }
-      if (/^[1-9]\d{0,19}$/.test(query) || /^https?:\/\//i.test(query)) {
-        const item = /^\d+$/.test(query)
-          ? { id: query, type: 'track', title: query }
-          : await wait(this.ws('zvuk/music', { action: 'resolve', url: query }));
-        if (item.type === 'track' && this.output) return this.start(wait, item);
-        if (item.type === 'track') {
-          this.data = { tracks: [item] };
-          return;
-        }
-        return this.open(wait, item);
-      }
-      this.data = await wait(this.ws('zvuk/search', { query, limit: 10 }));
     });
   }
   async open(wait, item, more = false) {
@@ -343,22 +311,17 @@ class Library extends LitElement {
       const target = await this.resolve(wait);
       return wait(this.ws('sboom/radio', { action, ...target, ...params }));
     }
+    if (!['personal', 'start'].includes(action)) throw Error('SBoom only');
     return wait(this.ws('zvuk/queue', { action, player: this.entity, ...params }));
   }
   async refreshQueue(wait) {
+    if (!this.native) return;
     const q = await this.requestQueue(wait, 'status');
     if (this.native) {
       const tracks = q.tracks?.length ? q.tracks : (await wait(this.ws('sboom/queue', this.home))).queue;
       this.queue = { ...q, index: q.current_index ?? -1, tracks: tracks || [] };
       return;
     }
-    const ids = q.track_ids || [],
-      start = Math.max(0, q.index - 20);
-    const meta = ids.length
-      ? await wait(this.ws('zvuk/track_meta', { ids: ids.slice(start, start + 200) }).catch(() => ({})))
-      : {};
-    const map = new Map(meta.tracks?.map((t) => [String(t.id), t]));
-    this.queue = { ...q, tracks: ids.map((id) => map.get(id) || { id, title: 'Трек ' + id }) };
   }
   action(action, params = {}) {
     this.run(async (wait) => {
@@ -366,23 +329,17 @@ class Library extends LitElement {
       const extra = rev ? { revision: rev } : {};
       if (!this.native && this.transcode && ['start', 'personal'].includes(action)) extra.transcode = true;
       await this.requestQueue(wait, action, { ...extra, ...params });
-      if (action === 'transfer') {
-        this.dispatchEvent(new CustomEvent('output-changed', { detail: params.destination }));
-        return;
-      }
       if (this.section === 'queue') await this.refreshQueue(wait);
       else this.notice('Запрос отправлен');
     });
   }
   enqueue(id) {
+    if (!this.native) return;
     this.run(async (wait) => {
       const q = await this.requestQueue(wait, 'status');
-      if (!this.native && !q.revision) {
-        this.error = 'Сначала запустите очередь из альбома или раздела «Подбор».';
-        return;
-      }
       await this.requestQueue(wait, 'enqueue', {
-        ...(this.native ? { content_id: String(id), position: 'end' } : { track_ids: [String(id)] }),
+        content_id: String(id),
+        position: 'end',
         ...(q.revision ? { revision: q.revision } : {}),
       });
       this.notice('Трек добавлен в очередь');
@@ -394,65 +351,41 @@ class Library extends LitElement {
   renderQueue() {
     const q = this.queue;
     if (!q) return nothing;
-    const targets = choices(this.hass, 'player').filter(
-      ([id]) => id !== this.entity && isExternal(this.hass, id),
-    );
-    const canMove =
-      !this.native &&
-      q.revision &&
-      targets.length &&
-      this.hass.states[this.entity]?.attributes.supported_features & 4096;
-    const transferTo = targets.find(([id]) => id === this.transfer);
+    if (!this.native) return nothing;
     return html`<div class="row">
         <button ?disabled=${this.busy} @click=${this.init}>Обновить</button>
         ${q.revision ? html`<sberstack-confirm .hass=${this.hass} .disabled=${this.busy} label="Очистить очередь" .target=${this.entity} message="Убрать запланированные треки?" @sberstack-confirm=${() => this.action('clear')}></sberstack-confirm>` : nothing}
       </div>
       ${
-       canMove
-         ? html`<label
-               >Куда перенести<select @change=${(e) => (this.transfer = e.target.value)}>
-                 <option value="" ?selected=${!transferTo}>Выберите плеер</option>
-                 ${targets.map(([id, name]) => html`<option value=${id} ?selected=${this.transfer === id}>${name}</option>`)}
-               </select></label
-             >
-             <sberstack-confirm
-               .hass=${this.hass}
-               label="Перенести воспроизведение"
-               .disabled=${this.busy || !transferTo}
-               .target=${transferTo?.[0] || ''}
-               message="Трек начнётся заново. Исходный плеер остановится после подтверждения запуска."
-               @sberstack-confirm=${() => this.action('transfer', { destination: this.transfer })}
-             ></sberstack-confirm>`
-         : nothing
-     }
-      ${
-       !q.tracks.length
-         ? html`<p>Очередь пуста</p>`
-         : q.tracks.map((t, i) => {
-             const id = String(t.id ?? t.track_id),
-               select = this.native ? { content_id: id } : { index: i };
-             return html`<div class="row">
-               <button
-                 class=${q.index === i ? 'item current' : 'item'}
-                 ?disabled=${this.busy || q.index === i || !/^\d+$/.test(id)}
-                 @click=${() => (q.revision ? this.action('select', select) : this.run((w) => this.start(w, t)))}
-               >
-                 <span><b>${t.title || id}</b><small>${label(t)}</small></span>
-               </button>
-               ${
-           q.revision && i > q.index
-             ? html` <button
-                   ?disabled=${this.busy || i <= q.index + 1}
-                   @click=${() => this.action('move', { ...select, to_index: i - 1 })}
-                 >
-                   Выше
-                 </button>
-                 <button ?disabled=${this.busy} @click=${() => this.action('remove', select)}>Убрать</button>`
-             : nothing
-         }
-             </div>`;
-           })
-     }`;
+        !q.tracks.length
+          ? html`<p>Очередь пуста</p>`
+          : q.tracks.map((t, i) => {
+              const id = String(t.id ?? t.track_id),
+                select = { content_id: id };
+              return html`<div class="row">
+                <button
+                  class=${q.index === i ? 'item current' : 'item'}
+                  ?disabled=${this.busy || q.index === i || !/^\d+$/.test(id)}
+                  @click=${() => (q.revision ? this.action('select', select) : this.run((w) => this.start(w, t)))}
+                >
+                  <span><b>${t.title || id}</b><small>${label(t)}</small></span>
+                </button>
+                ${
+                 q.revision && i > q.index
+                   ? html` <button
+                         ?disabled=${this.busy || i <= q.index + 1}
+                         @click=${() => this.action('move', { ...select, to_index: i - 1 })}
+                       >
+                         Выше
+                       </button>
+                       <button ?disabled=${this.busy} @click=${() => this.action('remove', select)}>
+                         Убрать
+                       </button>`
+                   : nothing
+               }
+              </div>`;
+            })
+      }`;
   }
   renderRadio() {
     return html`<label
@@ -464,22 +397,22 @@ class Library extends LitElement {
           class="primary"
           ?disabled=${this.busy}
           @click=${() => {
-       const values = {
-         kind: 'wave',
-         mood: Number(this.renderRoot.getElementById('mood').value),
-         energy: Number(this.renderRoot.getElementById('energy').value),
-       };
-       if (this.native) return this.action('start', values);
-       this.run(async (w) => {
-         const tracks = (await w(this.ws('zvuk/music', { action: 'radio', ...values }))).tracks;
-         if (!tracks.length) throw Error('no tracks');
-         await this.requestQueue(w, 'start', {
-           track_ids: tracks.map((t) => String(t.id)),
-           transcode: !!this.transcode,
-         });
-         this.notice('Запрос отправлен');
-       });
-     }}
+            const values = {
+              kind: 'wave',
+              mood: Number(this.renderRoot.getElementById('mood').value),
+              energy: Number(this.renderRoot.getElementById('energy').value),
+            };
+            if (this.native) return this.action('start', values);
+            this.run(async (w) => {
+              const tracks = (await w(this.ws('zvuk/music', { action: 'radio', ...values }))).tracks;
+              if (!tracks.length) throw Error('no tracks');
+              await this.requestQueue(w, 'start', {
+                track_ids: tracks.map((t) => String(t.id)),
+                transcode: !!this.transcode,
+              });
+              this.notice('Запрос отправлен');
+            });
+          }}
         >
           Включить подбор</button
         >${this.modules.zvuk ? html`<button ?disabled=${this.busy} @click=${() => this.action('personal')}>Мой поток</button>` : nothing}
@@ -492,6 +425,8 @@ class Library extends LitElement {
       .account=${this.account}
       .addTrackId=${this.add}
       .canOpenActions=${true}
+      .native=${this.native}
+      .playable=${this.output}
       @sberstack-sound-account-changed=${this.fetchAccount}
       @sberstack-sound-account-play=${(e) => this.run((w) => this.start(w, e.detail))}
       @sberstack-sound-account-actions=${(e) => this.run((w) => this.inspect(w, e.detail))}
@@ -524,17 +459,17 @@ class Library extends LitElement {
                 .account=${this.account}
               ></sberstack-sound-zvuk-actions>
               ${
-         item.kind === 'track'
-           ? html`<button
-               @click=${() => {
+                item.kind === 'track'
+                  ? html`<button
+                      @click=${() => {
                  this.add = item.id;
                  this.selected = null;
                }}
-             >
-               В плейлист
-             </button>`
-           : nothing
-       }`
+                    >
+                      В плейлист
+                    </button>`
+                  : nothing
+              }`
           : html`<small>Подключите профиль Звука в «Библиотеке»</small>`
       }
       <button @click=${() => (this.selected = null)}>Закрыть</button>
@@ -554,7 +489,7 @@ class Library extends LitElement {
         ${item.cover_url?.startsWith('https://') ? html`<img src=${item.cover_url} alt="" loading="lazy" referrerpolicy="no-referrer" />` : nothing}
         <span><b>${item.title}</b><small>${label(item)}</small></span>
       </button>
-      ${track && canPlay ? html`<button aria-label=${'В очередь · ' + item.title} ?disabled=${this.busy} @click=${() => this.enqueue(item.id)}>+</button>` : nothing}
+      ${track && this.native && canPlay ? html`<button aria-label=${'В очередь · ' + item.title} ?disabled=${this.busy} @click=${() => this.enqueue(item.id)}>+</button>` : nothing}
       ${track || (!play && !['book', 'podcast'].includes(kind)) ? html`<button aria-label=${'Действия · ' + item.title} ?disabled=${this.busy} @click=${() => this.run((w) => this.inspect(w, { ...item, kind }))}>…</button>` : nothing}
     </div>`;
   }
@@ -580,25 +515,25 @@ class Library extends LitElement {
         : nothing
     }
     ${
-       !groups.length
-         ? html`<p>Ничего не найдено</p>`
-         : groups.map(
-             (k) =>
-               html`<h3>${kinds[k][0]}</h3>
-                 ${data[k].map((item) => this.row(item, kinds[k][1]))}`,
-           )
-     }
+      !groups.length
+        ? html`<p>Ничего не найдено</p>`
+        : groups.map(
+            (k) =>
+              html`<h3>${kinds[k][0]}</h3>
+                ${data[k].map((item) => this.row(item, kinds[k][1]))}`,
+          )
+    }
     ${p && (data.next_offset != null || data.cursor) ? html`<button @click=${() => this.run((w) => this.open(w, p, true))} ?disabled=${this.busy}>Показать ещё</button>` : nothing}`;
   }
   body() {
     const s = this.section;
     if ((s === 'library' && !this.data) || this.add) return this.renderProfile();
-    if (['music', 'spoken', 'discover', 'library'].includes(s))
+    if (['spoken', 'library'].includes(s))
       return html` ${
-        s === 'music' || s === 'spoken'
+        s === 'spoken'
           ? html`<sberstack-search
-              .label=${s === 'spoken' ? 'Название книги или подкаста' : 'Трек, исполнитель, ссылка или ID'}
-              .action=${this.output && s === 'music' && /^(?:[1-9]\d*|https?:\/\/)/i.test(this.query.trim()) ? 'Включить' : 'Найти'}
+              .label=${'Название книги или подкаста'}
+              action="Найти"
               .value=${this.query}
               .disabled=${this.busy}
               @sberstack-query=${(e) => (this.query = e.detail.value)}

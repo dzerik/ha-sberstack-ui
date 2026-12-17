@@ -35,9 +35,15 @@ class House extends Localized(LitElement) {
 
   static styles = [panelBase, css`
     .header, .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .header { margin-bottom: 16px; justify-content: space-between; }
+    .header { margin-bottom: 8px; justify-content: space-between; }
+    .name { font-size: 19px; font-weight: 600; }
+    @media (max-width: 650px) {
+      .actions button { width: 44px; padding: 0; }
+      .actions button span { display: none; }
+    }
+    @media (max-width: 420px) { .name .version { display: none; } }
     .actions { min-width: 0; max-width: 100%; }
-    .version { font-size: 13px; color: var(--_secondary); }
+    .version { font-size: 13px; font-weight: 400; color: var(--_secondary); }
     sberstack-state { margin: 8px 0; }
   `];
 
@@ -179,14 +185,16 @@ class House extends Localized(LitElement) {
     const tabs = this._tabs.map(id => ({id, label: this.t("tab." + id)}));
     return html`
       <div class="header">
-        <span class="version">SberHome ${this._status?.version || ""}</span>
+        <span class="name">SberHome
+          ${this._status?.version ? html`<span class="version">v${this._status.version}</span>` : ""}
+        </span>
         <div class="actions">
           <sberstack-house-home-switcher .hass=${this.hass} .homes=${this._homes}
             .selectedHomeId=${this._selectedHomeId}
             @home-selected=${e => this._selectHome(e.detail.homeId)}></sberstack-house-home-switcher>
-          <button type="button" @click=${() => this._fetchAll(true)}
+          <button type="button" aria-label=${this.t("action.refresh")} @click=${() => this._fetchAll(true)}
             ?disabled=${this._loading} title=${this.t("panel.force_refresh_tooltip")}>
-            ${icon("refresh")}${this.t("action.refresh")}
+            ${icon("refresh")}<span>${this.t("action.refresh")}</span>
           </button>
         </div>
       </div>

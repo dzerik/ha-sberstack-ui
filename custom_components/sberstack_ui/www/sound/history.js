@@ -286,7 +286,7 @@ class StackHistory extends LitElement {
       color: var(--_text);
       cursor: pointer;
       background: transparent;
-      border-radius: var(--_radius);
+      border-radius: 0;
       display: flex;
       width: 100%;
       align-items: center;
@@ -302,7 +302,7 @@ class StackHistory extends LitElement {
     .art {
       width: 42px;
       height: 42px;
-      border-radius: 6px;
+      border-radius: 0;
       object-fit: cover;
       flex-shrink: 0;
     }

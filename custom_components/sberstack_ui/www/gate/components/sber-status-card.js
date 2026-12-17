@@ -70,7 +70,7 @@ class SberStatusCard extends LitElement {
           background: var(--error-color, #f44336);
           color: #fff;
           border: none;
-          border-radius: 4px;
+          border-radius: 0;
           padding: 6px 14px;
           cursor: pointer;
           font: inherit;
@@ -82,7 +82,7 @@ class SberStatusCard extends LitElement {
         .dot {
           width: 12px;
           height: 12px;
-          border-radius: 50%;
+          border-radius: 0;
           display: inline-block;
           flex-shrink: 0;
         }

@@ -250,7 +250,7 @@ test("main navigation, filters and nested tabs work at mobile width", async (t) 
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   await page.getByRole("searchbox", { name: /Search/ }).waitFor();
   await top("Devices").focus();
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
   assert.equal(await top("Devices").getAttribute("aria-selected"), "true");
   await page.keyboard.press("Space");
   await page.getByRole("combobox", { name: "Select a home" }).selectOption("home-two");
@@ -263,6 +263,7 @@ test("main navigation, filters and nested tabs work at mobile width", async (t) 
   await dialog.getByRole("alert").filter({ hasText: "Add at least one action" }).waitFor();
   assert.equal(await dialog.evaluate(el => el.scrollWidth > el.clientWidth), false);
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.locator("sberstack-tabs .submenu").filter({visible:true}).first().click();
   await openVoice(page);
   await page.getByRole("checkbox", { name: "Hall" }).waitFor();
   assert.equal(await overflow(), false);
@@ -294,10 +295,10 @@ test("tab navigation separates focus from activation and switches change only on
     panel._groups = [{ name: "Lights", entity_id: "switch.lights", device_count: 3 }];
   });
   const tabs = page.getByRole("tablist");
-  assert.equal(await tabs.getAttribute("aria-orientation"), "vertical");
+  assert.equal(await tabs.getAttribute("aria-orientation"), "horizontal");
   const first = section(page, "Scenarios");
   await first.focus();
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
   assert.equal(await section(page, "Listeners").evaluate(el => el.matches(":focus")), true);
   assert.equal(await first.getAttribute("aria-selected"), "true");
   await page.keyboard.press("End");
@@ -311,12 +312,12 @@ test("tab navigation separates focus from activation and switches change only on
   assert.deepEqual(await page.evaluate(() => calls.find(c => c.type === "switch-service").args),
     ["switch", "turn_off", { entity_id: "switch.one_at_home" }]);
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.locator('[role="tablist"][aria-orientation="vertical"]').waitFor();
+  await page.locator('[role="tablist"][aria-orientation="horizontal"]').waitFor();
   const bounds = await section(page).boundingBox();
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
   await section(page).focus();
   await page.keyboard.press("Home");
-  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowLeft");
   assert.equal(await section(page).evaluate(el => el.matches(":focus")), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });

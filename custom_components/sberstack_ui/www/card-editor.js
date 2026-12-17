@@ -1,6 +1,7 @@
 const q = new URL(import.meta.url).search;
 const { html, css, base, controls, define, LitElement, nothing } = await import('./ui.js' + q);
-const { tr, keyFor, choices, validate } = await import('./card-config.js' + q);
+const { modulesFor } = await import('./model.js' + q);
+const { tr, keyFor, choices, outputs, validate } = await import('./card-config.js' + q);
 
 define(
   'sberstack-card-editor',
@@ -56,7 +57,7 @@ define(
       if (!c || !h) return nothing;
       const key = keyFor(k),
         id = c[key];
-      const options = key ? choices(h, k) : [];
+      const options = k === 'music' ? outputs(h, modulesFor(h)) : key ? choices(h, k) : [];
       const label = key === 'area' ? tr(h, 'Комната', 'Room') : tr(h, 'Сущность', 'Entity');
       return html`
         ${

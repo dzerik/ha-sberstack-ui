@@ -1,6 +1,6 @@
 const q = new URL(import.meta.url).search;
 const { html, css, base, controls, define, LitElement, nothing } = await import('./ui.js' + q);
-const { kinds, title, tr, choices, issue, validate } = await import('./card-config.js' + q);
+const { kinds, title, issue, validate } = await import('./card-config.js' + q);
 await import('./card-editor.js' + q);
 
 class StackCard extends LitElement {
@@ -18,11 +18,20 @@ class StackCard extends LitElement {
       ha-card {
         display: block;
         background: var(--_surface);
-        border-radius: var(--ha-card-border-radius, var(--_radius));
+        border-radius: 0;
         overflow: hidden;
       }
       .body {
         padding: 18px;
+      }
+      .body.player {
+        padding: 0;
+      }
+      .body.player h2 {
+        padding: 14px 16px 0;
+      }
+      .body.player sberstack-state {
+        padding: 16px;
       }
       h2 {
         margin: 0 0 12px;
@@ -60,33 +69,29 @@ class StackCard extends LitElement {
     const data = choose ? { ...config, entity: this.selected } : config;
     const message = issue(hass, kind, data);
     return html`<ha-card
-      ><div class="body">
-        <h2>${config.name || title(hass, kind)}</h2>
-        ${
-          choose
-            ? html`<label
-                >${tr(hass, 'Куда воспроизводить', 'Play on')}<select
-                  @change=${(e) => (this.selected = e.target.value)}
-                >
-                  <option value="" ?selected=${!this.selected}>
-                    ${tr(hass, 'Выберите плеер', 'Choose player')}
-                  </option>
-                  ${choices(hass, 'player').map(([id, name]) => html`<option value=${id} ?selected=${this.selected === id}>${name}</option>`)}
-                </select></label
-              >`
-            : nothing
-        }
-        ${choose && !this.selected ? nothing : message ? html`<sberstack-state .message=${message}></sberstack-state>` : this.content(kind, data)}
+      ><div class=${'body ' + kind}>
+        ${kind === 'player' && !config.name ? nothing : html`<h2>${config.name || title(hass, kind)}</h2>`}
+        ${message && !(choose && !data.entity) ? html`<sberstack-state .message=${message}></sberstack-state>` : this.content(kind, data, choose)}
       </div></ha-card
     >`;
   }
-  content(kind, data) {
+  content(kind, data, choose) {
     const music = ['player', 'lyrics', 'music', 'speaker'].includes(kind);
-    this._module ??= import((music ? './music.js' : './home.js') + q).catch(() => {
+    const stage = kind === 'player' || kind === 'music';
+    this._module ??= import((stage ? './stage.js' : music ? './music.js' : './home.js') + q).catch(() => {
       this.failed = true;
     });
     if (this.failed)
       return html`<sberstack-state kind="error" message="SberStack · Reload"></sberstack-state>`;
+    if (stage)
+      return html`<sberstack-stage
+        .selectable=${choose}
+        @output-changed=${(e) => (this.selected = e.detail)}
+        .hass=${this.hass}
+        .mode=${kind}
+        .entity=${data.entity}
+        .compact=${!!data.compact}
+      ></sberstack-stage>`;
     return music
       ? html`<sberstack-music-block .kind=${kind} .hass=${this.hass} .config=${data}></sberstack-music-block>`
       : html`<sberstack-home-block

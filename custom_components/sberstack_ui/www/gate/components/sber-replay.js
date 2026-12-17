@@ -513,7 +513,7 @@ class SberReplay extends LitElement {
         }
         .section {
           background: var(--card-background-color);
-          border-radius: 8px;
+          border-radius: 0;
           padding: 16px;
           margin-bottom: 16px;
         }
@@ -540,7 +540,7 @@ class SberReplay extends LitElement {
         }
         .status {
           padding: 6px 10px;
-          border-radius: 4px;
+          border-radius: 0;
           margin-bottom: 12px;
           font-size: 0.9em;
           font-family: monospace;
@@ -586,7 +586,7 @@ class SberReplay extends LitElement {
           background: var(--primary-background-color);
           color: var(--primary-text-color);
           border: 1px solid var(--divider-color);
-          border-radius: 4px;
+          border-radius: 0;
           padding: 4px 8px;
           max-width: 100%;
           box-sizing: border-box;
@@ -614,7 +614,7 @@ class SberReplay extends LitElement {
           align-items: center;
           gap: 4px;
           padding: 2px 4px 2px 10px;
-          border-radius: 12px;
+          border-radius: 0;
           border: 1px solid var(--divider-color);
           font-family: monospace;
           font-size: 0.85em;
@@ -631,7 +631,7 @@ class SberReplay extends LitElement {
           background: var(--primary-background-color);
           color: var(--primary-text-color);
           border: 1px solid var(--divider-color);
-          border-radius: 4px;
+          border-radius: 0;
           padding: 6px 8px;
         }
         .editor-bar {
@@ -645,7 +645,7 @@ class SberReplay extends LitElement {
           background: var(--primary-background-color);
           color: var(--primary-text-color);
           border: 1px solid var(--divider-color);
-          border-radius: 4px;
+          border-radius: 0;
           padding: 8px;
           box-sizing: border-box;
           resize: vertical;
@@ -659,7 +659,7 @@ class SberReplay extends LitElement {
           background: var(--primary-color, #03a9f4);
           color: white;
           border: none;
-          border-radius: 4px;
+          border-radius: 0;
           padding: 6px 14px;
           cursor: pointer;
         }
@@ -671,7 +671,7 @@ class SberReplay extends LitElement {
           background: var(--secondary-background-color);
           color: var(--primary-text-color);
           border: 1px solid var(--divider-color);
-          border-radius: 4px;
+          border-radius: 0;
           padding: 6px 12px;
           cursor: pointer;
         }

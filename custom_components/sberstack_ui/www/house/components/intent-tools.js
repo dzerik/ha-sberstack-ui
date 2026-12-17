@@ -82,7 +82,7 @@ class SberHomeIntentTools extends Localized(LitElement) {
     return [panelBase, css`
       dialog {
         color: var(--sh-ink); background: var(--sh-surface); border: 1px solid var(--sh-line);
-        border-radius: var(--sh-radius); width: min(500px, calc(100vw - 24px));
+        border-radius: 0; width: min(500px, calc(100vw - 24px));
         max-height: 90dvh; padding: 18px; overflow-wrap: anywhere;
       }
       dialog::backdrop { background: rgb(0 0 0 / 45%); }

@@ -72,7 +72,8 @@ async function preview(t) {
     document.body.append(panel);
   });
   await p.getByLabel('Сущность').selectOption('media_player.lounge');
-  await p.getByText('Back In Black').waitFor();
+  await p.getByText('Back In Black').first().waitFor();
+  await p.getByRole('button',{name:'Карточки',exact:true}).click();
   return p;
 }
 async function choose(p, sections = false) {

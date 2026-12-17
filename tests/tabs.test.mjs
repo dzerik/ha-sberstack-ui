@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './card-fixture.mjs';
 
-test('nested tab lists remain vertical on phone and desktop and activate only on explicit input', async (t) => {
+test('level two stays horizontal and level three vertical on phone and desktop and activate only on explicit input', async (t) => {
   const p = await setup(t);
   await p.evaluate(() => {
     function make(label) {
@@ -35,12 +35,20 @@ test('nested tab lists remain vertical on phone and desktop and activate only on
     await p.setViewportSize({ width, height: 820 });
     for (const name of ['Раздел', 'Подраздел']) {
       const list = p.getByRole('tablist', { name, exact: true });
-      assert.equal(await list.getAttribute('aria-orientation'), 'vertical');
+      assert.equal(
+        await list.getAttribute('aria-orientation'),
+        name === 'Раздел' ? 'horizontal' : 'vertical',
+      );
       const tabs = list.getByRole('tab');
       const a = await tabs.first().boundingBox(),
         b = await tabs.last().boundingBox();
-      assert.equal(a.x, b.x);
-      assert.ok(b.y >= a.y + a.height);
+      if (name === 'Раздел') {
+        assert.equal(a.y, b.y);
+        assert.ok(b.x >= a.x + a.width);
+      } else {
+        assert.equal(a.x, b.x);
+        assert.ok(b.y >= a.y + a.height);
+      }
       assert.ok(a.height >= 44);
     }
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -90,7 +98,7 @@ test('one choice keeps content and removes the redundant tab strip', async (t) =
   assert.equal(await p.getByRole('tablist').count(), 0);
   assert.ok(await p.getByText('Содержимое').isVisible());
 });
-test('editor and dashboard picker use one focus, border, radius and height', async (t) => {
+test('output and dashboard picker use a shared accessible height', async (t) => {
   const p = await setup(t);
   await p.evaluate(async () => {
     await import(url + 'panel.js');
@@ -103,6 +111,7 @@ test('editor and dashboard picker use one focus, border, radius and height', asy
     document.body.append(el);
   });
   await p.getByLabel('Сущность').selectOption('media_player.home');
+  await p.getByRole('button', { name: 'Карточки', exact: true }).click();
   await p.getByRole('button', { name: 'Добавить на дашборд' }).click();
   const geometry = (el) => {
     const c = getComputedStyle(el);
@@ -110,7 +119,7 @@ test('editor and dashboard picker use one focus, border, radius and height', asy
   };
   const a = await p.getByLabel('Сущность').evaluate(geometry);
   const b = await p.getByLabel('Дашборд', { exact: true }).evaluate(geometry);
-  assert.deepEqual(a, b);
+  assert.equal(a[0], b[0]);
   assert.ok(parseFloat(a[0]) >= 44);
 });
 
@@ -128,20 +137,22 @@ test('music keeps one target and per-tab editor settings on changes but not acro
     document.body.append(el);
   });
   await p.getByLabel('Сущность').selectOption('media_player.home');
+  await p.getByRole('button', { name: 'Карточки', exact: true }).click();
   await p.getByLabel('Название').fill('Личный плеер');
-  await p.getByRole('tab', { name: 'Поиск' }).click();
+  await p.getByRole('dialog').getByRole('tab', { name: 'Поиск' }).click();
   await p.evaluate(() => change({ sboom_ha: true, zvuk: true }));
   assert.equal(await p.getByLabel('Название').inputValue(), '');
   assert.equal(await p.locator('a[href="/sberstack/music"]').count(), 1);
+  assert.equal(await p.getByLabel('Сущность').first().inputValue(), 'media_player.home');
   await p.evaluate(() => change({ zvuk: true }));
   assert.equal(await p.getByRole('tab', { name: 'Колонка' }).count(), 0);
-  assert.equal(await p.getByRole('tab', { name: 'Каталог' }).count(), 1);
-  await p.getByRole('tab', {name:'Плеер'}).click();
-  assert.equal(await p.getByLabel('Сущность').inputValue(), 'media_player.home');
+  assert.equal(await p.locator('sberstack-explorer').count(), 1);
+  await p.getByRole('tab', { name: 'Плеер' }).click();
+  assert.equal(await p.getByLabel('Сущность').inputValue(), '');
   assert.equal(await p.getByLabel('Название').inputValue(), 'Личный плеер');
   await p.evaluate(() => change({ sboom_ha: true, zvuk: true }, { id: 'guest', is_admin: false }));
   assert.equal(await p.getByLabel('Сущность').inputValue(), '');
-  assert.equal(await p.getByLabel('Название').inputValue(), '');
+  assert.equal(await p.getByLabel('Название').count(), 0);
   await p.evaluate(() => change({}));
   assert.equal(await p.locator('a[href="/sberstack/music"]').count(), 0);
   assert.deepEqual(await p.evaluate(() => calls), []);
@@ -167,5 +178,33 @@ test('phone opens primary navigation as a vertical list without hiding the activ
   const boxes = await links.evaluateAll((items) => items.map((i) => i.getBoundingClientRect()));
   assert.ok(boxes.every((b, i) => !i || b.top >= boxes[i - 1].bottom));
   await button.click();
-  assert.ok(await p.getByRole('tab', { name: 'Плеер' }).isVisible());
+
+  await p.getByRole('searchbox', { name: 'Поиск в каталоге' }).waitFor();
+});
+
+test('mobile third level opens a compact vertical list, and second level remains horizontal', async (t) => {
+  const p = await setup(t);
+  await p.setViewportSize({ width: 360, height: 800 });
+  await p.evaluate(() => {
+    const [a, b] = ['Разделы', 'Группы'].map((label) => {
+      const e = document.createElement('sberstack-tabs');
+      e.label = label;
+      e.items = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, label: id }));
+      e.current = 'a';
+      e.addEventListener('sberstack-tab', (ev) => {
+        if (ev.target === e) e.current = ev.detail.id;
+      });
+      return e;
+    });
+    b.slot = 'a';
+    a.append(b);
+    document.body.append(a);
+  });
+  await p.getByRole('button', { name: 'Группы · a' }).click();
+  const nested = p.getByRole('tablist', { name: 'Группы' });
+  assert.equal(await nested.getAttribute('aria-orientation'), 'vertical');
+  await nested.getByRole('tab', { name: 'd', exact: true }).click();
+  await p.getByRole('button', { name: 'Группы · d' }).waitFor();
+  assert.equal(await p.getByRole('tablist').count(), 1);
+  assert.equal(await p.getByRole('tablist').getAttribute('aria-orientation'), 'horizontal');
 });

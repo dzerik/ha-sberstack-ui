@@ -77,7 +77,7 @@ class SberEntityRow extends LitElement {
         .feature-tag {
           display: inline-block;
           padding: 1px 6px;
-          border-radius: 4px;
+          border-radius: 0;
           font-size: 11px;
           background: var(--secondary-background-color, #eee);
           color: var(--secondary-text-color);
@@ -85,7 +85,7 @@ class SberEntityRow extends LitElement {
         .badge {
           display: inline-block;
           padding: 2px 8px;
-          border-radius: 12px;
+          border-radius: 0;
           font-size: 12px;
           font-weight: 500;
           color: #fff;
@@ -113,7 +113,10 @@ class SberEntityRow extends LitElement {
         input[type='checkbox']:focus-visible {
           outline: 2px solid var(--primary-color, #03a9f4);
           outline-offset: 2px;
-          border-radius: 4px;
+          border-radius: 0;
+        }
+        .cell-actions {
+          padding-block: 0;
         }
         .actions-cell {
           display: flex;
@@ -132,14 +135,14 @@ class SberEntityRow extends LitElement {
         .representation-info:focus-visible {
           outline: 2px solid var(--primary-color);
           outline-offset: 2px;
-          border-radius: 50%;
+          border-radius: 0;
         }
         .icon-btn {
           background: none;
           border: none;
           cursor: pointer;
           padding: 4px;
-          border-radius: 4px;
+          border-radius: 0;
           font-size: 16px;
           line-height: 1;
           color: var(--secondary-text-color);
@@ -153,10 +156,13 @@ class SberEntityRow extends LitElement {
           color: var(--primary-color, #03a9f4);
         }
         select {
+          width: auto;
+          min-height: 32px;
+          max-width: 13em;
           font-size: 12px;
           padding: 2px 4px;
           border: 1px solid var(--divider-color, #ccc);
-          border-radius: 4px;
+          border-radius: 0;
           background: var(--card-background-color, #fff);
           color: var(--primary-text-color);
           cursor: pointer;
@@ -176,7 +182,7 @@ class SberEntityRow extends LitElement {
             position: relative;
             padding: 12px 12px 12px 15px;
             margin-bottom: 8px;
-            border-radius: 8px;
+            border-radius: 0;
             border: 1px solid var(--divider-color, #e0e0e0);
           }
           :host(.row-online) {
@@ -242,15 +248,7 @@ class SberEntityRow extends LitElement {
             letter-spacing: 0.3px;
             color: var(--secondary-text-color);
             margin-right: 3px;
-          }
-          .cell-cat::before {
-            content: 'cat ';
-          }
-          .cell-room::before {
-            content: 'room ';
-          }
-          .cell-state::before {
-            content: 'state ';
+            content: attr(data-label);
           }
           /* Features — hidden on mobile (visible in detail dialog) */
           .cell-feat {
@@ -258,6 +256,7 @@ class SberEntityRow extends LitElement {
           }
           /* Actions — full width bottom row */
           .cell-actions {
+            min-width: 0;
             flex: 0 0 100%;
             order: 9;
             padding-top: 8px;
@@ -265,8 +264,16 @@ class SberEntityRow extends LitElement {
             margin-top: 6px;
           }
           .actions-cell {
-            flex-wrap: wrap;
-            gap: 6px;
+            gap: 2px;
+          }
+          .icon-btn,
+          .representation-info {
+            flex: 0 0 40px;
+          }
+          .actions-cell select {
+            flex: 1;
+            min-height: 44px;
+            max-width: none;
           }
           select {
             font-size: 13px;
@@ -405,7 +412,7 @@ class SberEntityRow extends LitElement {
             : ''
         }
       </td>
-      <td class="cell-cat"><code>${d.sber_category}</code></td>
+      <td class="cell-cat" data-label=${t(this.hass, 'table.col_category')}><code>${d.sber_category}</code></td>
       <td class="cell-feat">
         <div class="features">
           ${(d.features || []).map(
@@ -417,8 +424,8 @@ class SberEntityRow extends LitElement {
           )}
         </div>
       </td>
-      <td class="cell-room">${d.room || '\u2014'}</td>
-      <td class="cell-state">${d.state ?? '\u2014'}</td>
+      <td class="cell-room" data-label=${t(this.hass, 'table.col_room')}>${d.room || '\u2014'}</td>
+      <td class="cell-state" data-label=${t(this.hass, 'table.col_state')}>${d.state ?? '\u2014'}</td>
       <td class="cell-online">
         <span class="badge ${d.is_online ? 'badge-green' : d.is_filled ? 'badge-grey' : 'badge-yellow'}">
           ${d.is_online ? t(this.hass, 'row.online') : d.is_filled ? t(this.hass, 'row.offline') : t(this.hass, 'row.loading')}

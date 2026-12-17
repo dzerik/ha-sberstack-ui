@@ -86,7 +86,7 @@ class SberDeviceTable extends LitElement {
         }
         .card {
           background: var(--card-background-color, #fff);
-          border-radius: var(--ha-card-border-radius, 12px);
+          border-radius: 0;
           box-shadow: var(--ha-card-box-shadow, 0 2px 6px rgba(0, 0, 0, 0.1));
           padding: 16px;
           margin-bottom: 16px;
@@ -95,7 +95,6 @@ class SberDeviceTable extends LitElement {
           display: flex;
           gap: 16px;
           flex-wrap: wrap;
-          margin-bottom: 12px;
           font-size: 14px;
         }
         .counter-item {
@@ -110,7 +109,7 @@ class SberDeviceTable extends LitElement {
         .badge {
           display: inline-block;
           padding: 2px 8px;
-          border-radius: 12px;
+          border-radius: 0;
           font-size: 12px;
           font-weight: 500;
           color: #fff;
@@ -137,6 +136,7 @@ class SberDeviceTable extends LitElement {
         }
         sberstack-search {
           flex: 1;
+          max-width: 400px;
         }
         .bulk-bar {
           display: flex;
@@ -149,7 +149,7 @@ class SberDeviceTable extends LitElement {
         .btn-sm {
           padding: 4px 12px;
           border: none;
-          border-radius: 6px;
+          border-radius: 0;
           font-size: 12px;
           font-weight: 500;
           cursor: pointer;
@@ -214,8 +214,17 @@ class SberDeviceTable extends LitElement {
             padding: 12px;
           }
           .counters {
-            gap: 10px;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px 14px;
             font-size: 13px;
+          }
+          .counter-item {
+            justify-content: space-between;
+          }
+          .stat-label {
+            line-height: 1.2;
+            font-size: 12px;
           }
           .table-wrapper {
             overflow-x: visible;

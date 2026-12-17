@@ -1,0 +1,145 @@
+// Home Assistant MediaPlayerEntityFeature and the corresponding service contracts.
+const services = {
+  play: [16384, 'media_play'],
+  pause: [1, 'media_pause'],
+  prev: [16, 'media_previous_track'],
+  next: [32, 'media_next_track'],
+  seek: [2, 'media_seek', (v) => ({ seek_position: v })],
+  volume: [4, 'volume_set', (v) => ({ volume_level: v / 100 })],
+  mute: [8, 'volume_mute', () => ({ is_volume_muted: true })],
+  unmute: [8, 'volume_mute', () => ({ is_volume_muted: false })],
+  shuffle: [32768, 'shuffle_set', (v) => ({ shuffle: v })],
+  repeat: [262144, 'repeat_set', (v) => ({ repeat: v === 'none' ? 'off' : v })],
+};
+
+function fromEntity(player) {
+  const a = player.attributes;
+  const volume = Number.isFinite(a.volume_level) ? Math.round(a.volume_level * 100) : null;
+  return {
+    state: { muted: a.is_volume_muted, volume_percent: volume },
+    track: {
+      title: a.media_title,
+      artist: a.media_artist,
+      album: a.media_album_name,
+      track_id: a.media_content_id,
+      cover_url: a.entity_picture,
+      duration_sec: a.media_duration,
+      position_sec: a.media_position,
+      received_ts_ms: Date.parse(a.media_position_updated_at),
+      playing: player.state === 'playing',
+      repeat: a.repeat,
+      shuffle: a.shuffle,
+    },
+  };
+}
+
+function coverURL(src) {
+  if (typeof src !== 'string' || !src.trim()) return '';
+  try {
+    const url = new URL(src, location.href);
+    if (['https:', 'http:'].includes(url.protocol)) return url.href;
+  } catch {
+    // Invalid album art must not break playback.
+  }
+  return '';
+}
+
+// The shell resolves the address and owns the feed. A pair snapshot can never
+// be sent to a member, or a member snapshot to the pair's registry owner.
+function nativeAddress({ address, snapshot, modules, hass, entity }, pair) {
+  if (!modules?.sboom_ha || hass.entities?.[entity]?.platform !== 'sboom_ha') return null;
+  if (
+    !address ||
+    !snapshot ||
+    typeof snapshot !== 'object' ||
+    snapshot.terminated ||
+    snapshot.topology_changed
+  )
+    return null;
+  if (!('connected' in snapshot || 'track' in snapshot || 'state' in snapshot)) return null;
+  if (pair != null || address.pair_id != null || snapshot.pair_id != null) {
+    if (
+      typeof pair !== 'string' ||
+      !pair.trim() ||
+      address.entry_id != null ||
+      address.pair_id !== pair ||
+      snapshot.pair_id !== pair
+    )
+      return null;
+    return { pair_id: pair };
+  }
+  const id = address.entry_id;
+  if (typeof id !== 'string' || !id.trim() || (snapshot.entry_id && snapshot.entry_id !== id)) return null;
+  const known = hass.entities[entity].config_entry_id;
+  return known && known !== id ? null : { entry_id: id };
+}
+
+export function playback(deck) {
+  const { hass, entity, snapshot } = deck;
+  if (typeof entity !== 'string' || !/^media_player\.[a-z0-9_]+$/.test(entity)) return null;
+  const player = hass?.states?.[entity];
+  if (!player?.attributes || (player.entity_id && player.entity_id !== entity)) return null;
+  const a = player.attributes;
+  const target = nativeAddress(deck, a.pair_id);
+  const state = target ? snapshot : fromEntity(player);
+  const connected = !['unknown', 'unavailable'].includes(player.state) && state.connected !== false;
+  const key = JSON.stringify([
+    hass.user?.id,
+    hass.user?.is_admin,
+    entity,
+    hass.entities?.[entity]?.platform,
+    hass.entities?.[entity]?.device_id,
+    target,
+  ]);
+  const track = state.track;
+  const stereo = state.stereo;
+  const pair = target?.pair_id;
+  const control = stereo?.control_track_id;
+  const trackId = control && control === String(track?.track_id) ? control : null;
+  const full = !!target && (!pair || (stereo?.shared_volume && control !== undefined));
+  const can = (action) => {
+    if (!connected) return false;
+    if (action === 'volume' && !Number.isFinite(state.state?.volume_percent)) return false;
+    if (action === 'seek' && !(track?.duration_sec > 0)) return false;
+    if (!target) return Boolean(a.supported_features & services[action]?.[0]);
+    if (action === 'play') return !stereo?.stereo_playback_blocked;
+    if (!pair || action === 'pause') return true;
+    if (!stereo?.shared_volume) return false;
+    if (action === 'volume') return true;
+    if (['next', 'prev'].includes(action) && !stereo.can_skip_paused) return !!stereo.replace_track_id;
+    return full && (['mute', 'unmute', 'find_remote'].includes(action) || !!trackId);
+  };
+  return {
+    ...state,
+    key,
+    connected,
+    target,
+    entity,
+    full,
+    can,
+    trackId,
+    name: a.friendly_name || entity,
+    cover: coverURL(track?.cover_url || a.entity_picture),
+  };
+}
+
+export async function send(hass, current, action, value) {
+  if (!current.can(action)) return;
+  if (!current.target) {
+    const [, service, data] = services[action];
+    await hass.callService('media_player', service, { entity_id: current.entity, ...data?.(value) });
+    return;
+  }
+  const msg = { type: 'sboom/command', action, ...current.target };
+  if (value !== undefined) msg.value = value;
+  const skip = ['next', 'prev'].includes(action) && !current.stereo?.can_skip_paused;
+  if (
+    current.pair_id &&
+    !skip &&
+    !['play', 'pause', 'volume', 'mute', 'unmute', 'find_remote'].includes(action)
+  ) {
+    msg.track_id = current.trackId;
+  }
+  const result = await hass.callWS(msg);
+  if (result?.success === false) throw new Error(result.message || 'Колонка отклонила команду');
+}

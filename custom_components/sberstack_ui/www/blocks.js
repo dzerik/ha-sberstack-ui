@@ -1,18 +1,9 @@
 const q = new URL(import.meta.url).search;
 const { html, css, base, controls, define, LitElement, nothing, icon } = await import('./ui.js' + q);
-const { keyFor, title, tr, choices, issue, validate } = await import('./card-config.js' + q);
+const { keyFor, title, tr, issue, validate } = await import('./card-config.js' + q);
 const { destinations, saveCard } = await import('./dashboard.js' + q);
 await import('./cards.js' + q);
 
-const sections = {
-  discover: ['Каталог', 'Discover'],
-  library: ['Библиотека', 'Library'],
-  spoken: ['Книги и подкасты', 'Books and podcasts'],
-  queue: ['Очередь', 'Queue'],
-  radio: ['Подбор', 'Radio'],
-  history: ['История', 'History'],
-  tools: ['Инструменты', 'Tools'],
-};
 const groups = {
   overview: ['overview'],
   music: ['player', 'music', 'lyrics', 'speaker'],
@@ -42,6 +33,7 @@ define(
       loading: { state: true },
       writing: { state: true },
       opened: { state: true },
+      editing: { state: true },
     };
     static styles = [
       base,
@@ -54,6 +46,25 @@ define(
         sberstack-tabs > div {
           container-type: inline-size;
           min-width: 0;
+        }
+        dialog {
+          color: var(--_text);
+          background: var(--_surface);
+          border: 1px solid var(--_line);
+          border-radius: 0;
+          max-height: 88dvh;
+          width: min(670px, 95vw);
+          padding: 22px;
+        }
+        dialog::backdrop {
+          background: #050610a8;
+          backdrop-filter: blur(8px);
+        }
+        .dialog-head {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          font-size: 20px;
         }
         .grid {
           display: grid;
@@ -69,7 +80,7 @@ define(
         .box {
           min-width: 0;
           border: 1px solid var(--_line);
-          border-radius: var(--ha-card-border-radius, var(--_radius));
+          border-radius: 0;
           overflow: hidden;
         }
         .add {
@@ -90,15 +101,7 @@ define(
       return tr(this.hass, ru, en);
     }
     options() {
-      if (this.page === 'music')
-        return [
-          'player',
-          'music',
-          ...(this.modules?.zvuk ? ['discover', 'library', 'spoken'] : []),
-          'queue',
-          'radio',
-          ...(this.modules?.sboom_ha ? ['lyrics', 'speaker', 'history', 'tools'] : []),
-        ];
+      if (this.page === 'music' && !this.modules?.sboom_ha) return ['player', 'music'];
       return groups[this.page] ?? [];
     }
     willUpdate() {
@@ -106,6 +109,7 @@ define(
       if (this.context !== context || !this.options().includes(this.kind)) {
         this.opened = this.page === 'music' || (!this.hass?.connection && this.page !== 'overview');
         const keep = this.context === context;
+        if (!keep) this.editing = false;
         this.context = context;
         this.choose(this.options()[0], keep);
       }
@@ -128,13 +132,6 @@ define(
       }
       if (this.page === 'music' && !keep && this.output) next.entity = this.output;
       this.kind = kind;
-      if (sections[kind]) {
-        this.cancel();
-        this.config = next;
-        this.card = null;
-        this.editor = null;
-        return;
-      }
       this.edit(validate(kind, next));
     }
     editTarget(entity) {
@@ -344,6 +341,18 @@ define(
         </div>
       </div>`;
     }
+    async configure() {
+      if (!this.hass.user.is_admin) return;
+      this.editing = true;
+      await this.updateComplete;
+      this.renderRoot.querySelector('dialog')?.showModal();
+    }
+    closeEditor() {
+      if (this.writing) return;
+      this.cancel();
+      this.editing = false;
+      this.renderRoot.querySelector('dialog')?.close();
+    }
     render() {
       const h = this.hass;
       if (!h?.user || !this.config) return nothing;
@@ -351,80 +360,83 @@ define(
         return html`<button @click=${() => (this.opened = true)}>
           ${icon('stack')}${this.t('Карточки', 'Cards')}
         </button>`;
+      this.card.hass = h;
+      this.editor.hass = h;
+      this.editor.disabled = this.writing;
       const music = this.page === 'music';
-      const library = sections[this.kind] || (this.kind === 'music' && this.modules.zvuk);
-      if (library)
-        this._sound ??= import('./sound/library.js' + q).catch(() => {
+      const items = this.options().map((id) => ({
+        id,
+        label: id === 'music' ? this.t('Поиск', 'Search') : title(h, id),
+      }));
+      const settings = html`<div class="tools">
+          ${this.editor}
+          ${h.user.is_admin && !this.stage ? html`<button class="primary" ?disabled=${!!issue(h, this.kind, this.config)} @click=${this.open}>${this.t('Добавить на дашборд', 'Add to dashboard')}</button>` : nothing}
+        </div>
+        ${h.user.is_admin && this.stage ? this.destination() : nothing}`;
+      if (music) {
+        this._stage ??= import('./stage.js' + q).catch(() => {
           this.soundError = true;
           this.requestUpdate();
         });
-      if (this.card) {
-        this.card.hass = h;
-        this.editor.hass = h;
-        this.editor.disabled = this.writing;
-      }
-      const options = this.options();
-      const items = options.map((id) => ({
-        id,
-        label: sections[id]
-          ? this.t(...sections[id])
-          : id === 'music'
-            ? this.t('Поиск', 'Search')
-            : title(h, id),
-      }));
-      const view = library
-        ? this.soundError
-          ? html`<sberstack-state kind="error" message="Обновите страницу"></sberstack-state>`
-          : html`<sberstack-library
-              .modules=${this.modules}
-              .hass=${h}
-              .entity=${this.config.entity}
-              .section=${this.kind}
-              @output-changed=${(e) => this.editTarget(e.detail)}
-            ></sberstack-library>`
-        : this.card;
-      return html`${
-          music
-            ? html`<div style="margin-bottom:16px">
-                <label
-                  >${this.t('Куда воспроизводить', 'Play on')}
-                  <select
-                    aria-label=${this.t('Сущность', 'Entity')}
-                    ?disabled=${this.writing}
-                    @change=${(e) => this.editTarget(e.target.value)}
-                  >
-                    <option value="" ?selected=${!this.config.entity}>
-                      ${this.t('Выберите плеер', 'Choose player')}
-                    </option>
-                    ${choices(h, 'player').map(([id, name]) => html`<option value=${id} ?selected=${this.config.entity === id}>${name}</option>`)}
-                  </select></label
+        return html`${
+          this.soundError
+            ? html`<sberstack-state kind="error" message="Обновите страницу"></sberstack-state>`
+            : html`<sberstack-stage
+                .hass=${h}
+                .modules=${this.modules}
+                .entity=${this.config.entity}
+                .disabled=${this.writing}
+                @configure-card=${this.configure}
+                @output-changed=${(e) => this.editTarget(e.detail)}
+              ></sberstack-stage>`
+        }
+        ${
+          this.editing && h.user.is_admin
+            ? html`<dialog
+                aria-label=${this.t('Карточки', 'Cards')}
+                @cancel=${(e) => {
+                    e.preventDefault();
+                    this.closeEditor();
+                  }}
+              >
+                <div class="dialog-head">
+                  <b>${this.t('Карточки', 'Cards')}</b
+                  ><button @click=${this.closeEditor} ?disabled=${this.writing}>
+                    ${this.t('Закрыть', 'Close')}
+                  </button>
+                </div>
+                <p>
+                  ${h.states?.[this.config.entity]?.attributes.friendly_name || this.config.entity || this.t('Сначала выберите плеер', 'Choose a player first')}
+                </p>
+                <sberstack-tabs
+                  .label=${this.t('Карточка', 'Card')}
+                  .items=${items}
+                  .current=${this.kind}
+                  .disabled=${this.loading}
+                  @sberstack-tab=${(e) => this.choose(e.detail.id)}
                 >
-              </div>`
+                  <div slot=${this.kind}>${settings}</div></sberstack-tabs
+                >
+              </dialog>`
             : nothing
-        }<sberstack-tabs
-          .label=${this.t('Блок', 'Block')}
-          .items=${items}
-          .current=${this.kind}
-          .disabled=${this.loading}
-          @sberstack-tab=${(e) => {
-            if (e.target === e.currentTarget) this.choose(e.detail.id);
-          }}
-        >
-          <div slot=${this.kind}>
-            ${
-              !this.card
-                ? view
-                : html`<div class="grid">
-                    <div class="box">${view}</div>
-                    <div class="tools">
-                      ${this.editor}
-                      ${h.user.is_admin && !this.stage ? html`<button class="primary" ?disabled=${!!issue(h, this.kind, this.config)} @click=${this.open}>${this.t('Добавить на дашборд', 'Add to dashboard')}</button>` : nothing}
-                    </div>
-                  </div>`
-            }
-            ${h.user.is_admin && this.stage ? this.destination() : nothing}
-          </div></sberstack-tabs
-        >`;
+        }`;
+      }
+      return html`<sberstack-tabs
+        .label=${this.t('Блок', 'Block')}
+        .items=${items}
+        .current=${this.kind}
+        .disabled=${this.loading}
+        @sberstack-tab=${(e) => {
+          if (e.target === e.currentTarget) this.choose(e.detail.id);
+        }}
+      >
+        <div slot=${this.kind}>
+          <div class="grid">
+            <div class="box">${this.card}</div>
+            <div>${settings}</div>
+          </div>
+        </div></sberstack-tabs
+      >`;
     }
   },
 );

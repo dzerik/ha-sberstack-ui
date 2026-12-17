@@ -50,6 +50,22 @@ export function matches(hass, kind, id) {
   if (kind === 'lyrics' || kind === 'speaker') return e?.platform === 'sboom_ha';
   return true;
 }
+export function playbackFor(hass, id, modules) {
+  const player = hass?.states?.[id],
+    platform = hass?.entities?.[id]?.platform;
+  const ready =
+    !!platform &&
+    !!player &&
+    id.startsWith('media_player.') &&
+    !['unknown', 'unavailable'].includes(player.state);
+  const local = ready && platform === 'sboom_ha' && !!modules?.sboom_ha;
+  const stream =
+    ready && platform !== 'sboom_ha' && !!modules?.zvuk && !!(player.attributes.supported_features & 512);
+  return { local, stream, playable: local || stream, pair: local && !!player.attributes.pair_id };
+}
+export function outputs(hass, modules) {
+  return choices(hass, 'player').filter(([id]) => playbackFor(hass, id, modules).playable);
+}
 export function choices(hass, kind) {
   if (kind === 'area' || kind === 'room')
     return Object.entries(hass.areas ?? {}).map(([id, a]) => [id, a.name]);
