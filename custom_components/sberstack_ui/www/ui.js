@@ -31,6 +31,38 @@ const paths = {
   radio: 'M3 11v2M7 6v12M12 3v18M17 7v10M21 10v4',
   history: 'M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2',
   spoken: 'M12 7c-3-3-7-3-10-2v14c3-1 7-1 10 2 3-3 7-3 10-2V5c-3-1-7-1-10 2v14',
+  automations: 'M13 2 4 14h7l-1 8 10-13h-7z',
+  settings: 'M4 5h4m4 0h8M4 12h10m4 0h2M4 19h2m4 0h10 M8 3h4v4H8zM14 10h4v4h-4zM6 17h4v4H6z',
+  monitor: 'M3 4h18v13H3zM8 21h8m-4-4v4 M5 11h3l2-4 3 7 2-3h4',
+  debug:
+    'M8 5 5 2m11 3 3-3M7 9a5 5 0 0 1 10 0v7a5 5 0 0 1-10 0zM3 8l4 2h10l4-2M3 14h4m10 0h4M4 20l3-3m10 0 3 3m-8-10v10',
+  confirm: 'M4 13l5 5L20 6',
+  traces: 'M3 5h12m-12 6h9m-9 6h6M16 11l5 5-5 5',
+  diff: 'M3 4h7v16H3zm11 0h7v16h-7z',
+  replay: 'M3 9a9 9 0 1 1 1 9M3 4v5h5m2 0 5 3-5 3z',
+  validation: 'M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-5',
+  payload: 'M7 3H5v7l-2 2 2 2v7h2M17 3h2v7l2 2-2 2v7h-2',
+  send: 'M3 3l18 9-18 9 3-9zM6 12h15',
+  labels: 'M3 3h10l9 9-10 10-9-9zM8 8h.1',
+  areas: 'M3 4h18v16H3zM11 4v6H3m8 10v-4m0-4h5',
+  domains: 'M3 4h7v5H3zM14 15h7v5h-7zM6 9v8h8',
+  images: 'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M15 8h.2',
+  favorites: 'M12 21 3.5 12C-2 5 6 0 12 7c6-7 14-2 8.5 5z',
+  recommendations: 'M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z',
+  statistics: 'M4 20V10m5 10V4m6 16v-7m5 7V7',
+  hidden: 'M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0M6 6l12 12',
+  podcasts: 'M5 18a10 10 0 1 1 14 0m-11-3a6 6 0 1 1 8 0M12 9a2 2 0 1 1 0 4 2 2 0 1 1 0-4M11 16h2v5h-2z',
+  episodes: 'M3 5h18v14H3zM10 9l5 3-5 3z',
+  local: 'M3 6h7l2 2h9v12H3zM4 12h16',
+  sleep: 'M20 14a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z',
+  speech: 'M3 4h18v13H10l-6 4v-4H3zM7 10h10',
+  status: 'M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 3v.2',
+  link: 'M9 15l6-6m-5-3 2-2a6 6 0 0 1 8 8l-3 3m-3 3-2 2a6 6 0 0 1-8-8l3-3',
+  delete: 'M4 6h16M9 6V3h6v3m-10 0 1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13m-9 5v5m4-5v5',
+  plus: 'M4 12h16M12 4v16',
+  refresh: 'M3 11a9 9 0 0 1 16-5l2 3M21 4v5h-5M21 13a9 9 0 0 1-16 5l-2-3m0 5v-5h5',
+  download: 'M4 16v4h16v-4M12 3v12m-5-5 5 5 5-5',
+  upload: 'M4 16v4h16v-4M12 16V3m-5 5 5-5 5 5',
   cards: 'M4 4h16v16H4z M12 8v8M8 12h8',
   search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5',
   info: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-9v.3',
@@ -40,7 +72,45 @@ const paths = {
   arrow: 'm9 6 6 6-6 6',
 };
 
-export function icon(name) {
+const aliases = {
+  profile: 'music',
+  volume: 'radio',
+  played: 'history',
+  launches: 'replay',
+  playlists: 'queue',
+  summary: 'overview',
+  speaker: 'devices',
+  connection: 'status',
+  attrs: 'settings',
+  raw: 'payload',
+  by_entity: 'devices',
+  timeline: 'history',
+  devtools: 'tools',
+  diagnose: 'diagnostics',
+  category: 'overview',
+  all: 'queue',
+};
+const logos = {
+  home: 'sberhome',
+  bridge: 'sber_mqtt_bridge',
+  music: 'zvuk',
+  speaker: 'sboom_ha',
+  stack: 'sberstack_ui',
+};
+export function brand(name, size = 22) {
+  const logo = logos[name];
+  return logo
+    ? html`<img
+        class="brand-icon"
+        width=${size}
+        height=${size}
+        alt=""
+        aria-hidden="true"
+        src=${new URL('./brands/' + logo + '.png' + query, import.meta.url).href}
+      />`
+    : icon(name);
+}
+export function icon(name, path) {
   return html`<svg
     width="20"
     height="20"
@@ -52,7 +122,7 @@ export function icon(name) {
     stroke-linejoin="round"
     aria-hidden="true"
   >
-    <path d=${paths[name] ?? paths.stack}></path>
+    <path d=${path || paths[aliases[name] || name] || paths.stack}></path>
   </svg>`;
 }
 
@@ -77,6 +147,12 @@ export const base = css`
   *::before,
   *::after {
     box-sizing: border-box;
+  }
+  .brand-icon {
+    display: block;
+    object-fit: contain;
+    flex: none;
+    border-radius: var(--ss-radius);
   }
   svg {
     flex: none;
@@ -133,7 +209,20 @@ export const controls = css`
   button:enabled:hover {
     box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 28%, transparent);
   }
-  label:not(.check, .volume) {
+  label:has(> input:is([type='checkbox'], [type='radio'])):not(.toggle) {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    cursor: pointer;
+  }
+  input:is([type='checkbox'], [type='radio']) {
+    flex: none;
+    margin: 0;
+    accent-color: var(--_accent);
+  }
+  label:where(:not(.check, .volume, .toggle, :has(> input:is([type='checkbox'], [type='radio'])))) {
     display: grid;
     gap: 5px;
     font-size: 14px;
@@ -141,7 +230,7 @@ export const controls = css`
     min-width: 0;
   }
   select,
-  input:not([type='checkbox'], [type='range']) {
+  input:not([type='checkbox'], [type='radio'], [type='range']) {
     display: block;
     width: 100%;
     min-height: 44px;
@@ -470,7 +559,7 @@ define(
                 ?disabled=${this.disabled}
                 @click=${() => this.select(i.id)}
               >
-                ${this.icons ? icon(i.icon || i.id) : nothing}${i.label}
+                ${i.path || paths[aliases[i.id] || i.id] || this.icons ? icon(i.icon || i.id, i.path) : nothing}${i.label}
               </button>`,
           )}
         </div>
@@ -698,7 +787,7 @@ define(
           aria-expanded=${this.expanded ? 'true' : 'false'}
           @click=${() => (this.expanded = !this.expanded)}
         >
-          ${icon(this.current)} ${this.label} · ${current?.label} ${icon('arrow')}
+          ${brand(current?.brand || this.current)} ${this.label} · ${current?.label} ${icon('arrow')}
         </button>
         <nav id="sections" aria-label=${this.label} @click=${() => (this.expanded = false)}>
           ${(this.items ?? []).map(
@@ -707,7 +796,7 @@ define(
                 href=${'/sberstack/' + encodeURIComponent(item.id)}
                 aria-current=${item.id === this.current ? 'page' : nothing}
               >
-                ${icon(item.id)}<span>${item.label}</span></a
+                ${brand(item.brand || item.id)}<span>${item.label}</span></a
               >`,
           )}
         </nav>`;

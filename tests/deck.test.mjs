@@ -449,3 +449,60 @@ test('Zvuk reactions require the confirmed stream and profile on this external p
   assert.equal(await button('Лайк').count(), 0);
   assert.ok(await page.evaluate(() => calls.every((m) => !JSON.stringify(m).includes('stream.mp3'))));
 });
+test('transferred track uses the verified catalogue cover once and drops late artwork', async (t) => {
+  const p = await boot(t, 'external');
+  await p.route('**/cover-*.svg', (r) =>
+    r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }),
+  );
+  await p.evaluate(() => {
+    window.change = (key) => {
+      window.number = key;
+      ha.states[id].attributes.media_content_id = 'https://ha.example/api/zvuk/stream.mp3?ticket=' + key;
+      ha.entities[id].platform = 'yandex_station';
+      deck.hass = { ...ha };
+    };
+    ha.callWS = async (m) => {
+      calls.push(m);
+      if (m.type === 'zvuk/current') return { track_id: number, revision: 'r' };
+      if (m.type === 'zvuk/track_meta') {
+        const key = m.ids[0];
+        if (key === '11') await new Promise((r) => (window.finishOld = r));
+        return { tracks: [{ id: key, cover_url: '/cover-' + key + '.svg' }] };
+      }
+      return {};
+    };
+    change('11');
+  });
+  await p.waitForFunction(() => window.finishOld, null, { timeout: 2100 });
+  await p.evaluate(() => change('12'));
+  const art = p.locator('.art img');
+  await art.waitFor({ timeout: 2000 });
+  await p.evaluate(async () => {
+    finishOld();
+    for (let i = 0; i < 15; i++) {
+      ha.states[id].attributes.media_position++;
+      deck.hass = { ...ha };
+      await deck.updateComplete;
+    }
+  });
+  assert.match(await art.getAttribute('src'), /cover-12\.svg/);
+  assert.equal(await p.evaluate(() => calls.filter((m) => m.type === 'zvuk/track_meta').length), 2);
+  assert.ok(await p.evaluate(() => calls.every((m) => !JSON.stringify(m).includes('ticket='))));
+  await p.evaluate(() => {
+    ha.states[id].attributes.media_content_id = 'other';
+    deck.hass = { ...ha };
+  });
+  assert.equal(await art.count(), 0);
+});
+test('native pair missing artwork looks up the current Zvuk id', async (t) => {
+  const p = await boot(t, 'pair');
+  await p.route('**/cover-pair.svg', (r) =>
+    r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }),
+  );
+  await p.evaluate(() => {
+    ha.callWS = async (m) =>
+      m.type === 'zvuk/track_meta' ? { tracks: [{ id: '42', cover_url: '/cover-pair.svg' }] } : {};
+    deck.snapshot = { ...deck.snapshot, track: { ...deck.snapshot.track, provider: 'zvuk' } };
+  });
+  await p.locator('.art img').waitFor({ timeout: 1800 });
+});

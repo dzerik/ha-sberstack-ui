@@ -6,7 +6,7 @@
  */
 
 const _q = new URL(import.meta.url).search;
-const { LitElement, html, css, base, controls, define } = await import(`../../ui.js${_q}`);
+const { LitElement, html, css, base, controls, define, icon } = await import(`../../ui.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
 const { ensureFeatureLabels, featureTitle } = await import(`../feature-labels.js${_q}`);
 
@@ -99,9 +99,28 @@ class SberEntityRow extends LitElement {
         .badge-yellow {
           background: var(--warning-color, #ff9800);
         }
+        .cell-name {
+          min-width: 128px;
+          padding-block: 4px;
+          max-width: 340px;
+          overflow-wrap: anywhere;
+        }
+        .cell-name code {
+          display: block;
+          margin-top: 3px;
+          color: color-mix(in srgb, var(--_text) 66%, var(--_surface));
+          font:
+            400 12px/1.35 ui-monospace,
+            monospace;
+          white-space: normal;
+          overflow-wrap: anywhere;
+          user-select: text;
+        }
         .name-link {
+          font-size: 14px;
+          font-weight: 600;
           cursor: pointer;
-          color: var(--primary-color, #03a9f4);
+          color: var(--_accent);
           text-decoration: none;
         }
         .name-link:hover {
@@ -147,6 +166,9 @@ class SberEntityRow extends LitElement {
           line-height: 1;
           color: var(--secondary-text-color);
           transition: background 0.15s;
+        }
+        .icon-btn:not(:last-child) {
+          color: var(--_accent);
         }
         .icon-btn:hover {
           background: var(--secondary-background-color, #eee);
@@ -221,15 +243,10 @@ class SberEntityRow extends LitElement {
             padding-right: 36px;
             padding-bottom: 2px;
           }
-          /* Entity ID — small, muted */
-          .cell-eid {
-            flex: 0 0 100%;
-            order: 2;
+          .cell-name {
+            max-width: 100%;
+            min-width: 0;
             padding-bottom: 6px;
-          }
-          .cell-eid code {
-            font-size: 11px;
-            opacity: 0.6;
           }
           /* Metadata: category, room, state, online — inline row */
           .cell-cat,
@@ -392,7 +409,6 @@ class SberEntityRow extends LitElement {
           @change=${this._onCheckChange}
         />
       </td>
-      <td class="cell-eid"><code>${d.entity_id}</code></td>
       <td class="cell-name">
         <span
           class="name-link"
@@ -403,6 +419,7 @@ class SberEntityRow extends LitElement {
           @keydown=${(e) => this._onKeyActivate(e, this._onShowDetail)}
           >${d.name || '\u2014'}</span
         >${d.linked_entities ? html` <span class="feature-tag" style="background:var(--info-color,#2196f3);color:#fff">🔗 +${Object.keys(d.linked_entities).length}</span>` : ''}
+        <code>${d.entity_id}</code>
         ${
           d.export_labels?.length
             ? html` <div class="export-source">
@@ -412,7 +429,9 @@ class SberEntityRow extends LitElement {
             : ''
         }
       </td>
-      <td class="cell-cat" data-label=${t(this.hass, 'table.col_category')}><code>${d.sber_category}</code></td>
+      <td class="cell-cat" data-label=${t(this.hass, 'table.col_category')}>
+        <code>${d.sber_category}</code>
+      </td>
       <td class="cell-feat">
         <div class="features">
           ${(d.features || []).map(
@@ -463,7 +482,7 @@ class SberEntityRow extends LitElement {
             title="${t(this.hass, 'row.link')}"
             aria-label="${t(this.hass, 'row.link_entity', { entity: d.entity_id })}"
           >
-            🔗
+            ${icon('link')}
           </button>
           <button
             class="icon-btn sync"
@@ -471,7 +490,7 @@ class SberEntityRow extends LitElement {
             title="${t(this.hass, 'row.sync')}"
             aria-label="${t(this.hass, 'row.sync_entity', { entity: d.entity_id })}"
           >
-            🔄
+            ${icon('refresh')}
           </button>
           <button
             class="icon-btn"
@@ -479,7 +498,7 @@ class SberEntityRow extends LitElement {
             title="${t(this.hass, 'row.remove')}"
             aria-label="${t(this.hass, 'row.remove_entity', { entity: d.entity_id })}"
           >
-            🗑
+            ${icon('delete')}
           </button>
         </div>
       </td>

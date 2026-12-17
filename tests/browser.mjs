@@ -15,12 +15,21 @@ export async function gallery(t, { blank = false } = {}) {
     }
     if (
       url.origin !== 'http://ui.test' ||
-      !/^\/(examples\/gallery\.html|custom_components\/sberstack_ui\/www\/[\w/.-]+\.js)$/.test(path)
+      !/^\/(examples\/gallery\.html|custom_components\/sberstack_ui\/www\/(?:[\w/.-]+\.js|brands\/\w+\.png))$/.test(
+        path,
+      )
     )
       return route.abort();
     const body = await readFile('.' + path).catch(() => null);
     if (!body) return route.fulfill({ status: 404 });
-    return route.fulfill({ body, contentType: path.endsWith('.js') ? 'text/javascript' : 'text/html' });
+    return route.fulfill({
+      body,
+      contentType: path.endsWith('.js')
+        ? 'text/javascript'
+        : path.endsWith('.png')
+          ? 'image/png'
+          : 'text/html',
+    });
   });
   page.setDefaultTimeout(4000);
   await page.goto(blank ? 'http://ui.test/' : 'http://ui.test/examples/gallery.html');

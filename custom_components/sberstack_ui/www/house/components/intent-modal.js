@@ -509,6 +509,7 @@ class SberHomeIntentModal extends Localized(LitElement) {
       .field {
         margin-bottom: 16px;
       }
+      .field label.check { display: flex; align-items: center; gap: 8px; }
       .field label {
         display: block; font-weight: 500; margin-bottom: 6px;
         font-size: 13px;
@@ -1282,10 +1283,13 @@ class SberHomeIntentModal extends Localized(LitElement) {
 
     return html`
       <div class="field">
-        <label>
-          ${label}${field.required ? " *" : ""}
-        </label>
-        ${this._renderInputForType(actionIdx, field, value, readOnly)}
+        ${field.type === "bool" ? html`<label class="check">
+          ${this._renderInputForType(actionIdx, field, value, readOnly)}
+          <span>${label}${field.required ? " *" : ""}</span>
+        </label>` : html`
+          <label>${label}${field.required ? " *" : ""}</label>
+          ${this._renderInputForType(actionIdx, field, value, readOnly)}
+        `}
         ${help
           ? html`<div class="help">${help}</div>`
           : ""}

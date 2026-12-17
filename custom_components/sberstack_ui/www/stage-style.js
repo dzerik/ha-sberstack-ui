@@ -68,13 +68,6 @@ export const style = css`
     line-height: 1.2;
     padding: 8px 12px;
   }
-  .bar .provider i {
-    background: #96efc4;
-    border-radius: var(--ss-radius, 4px);
-    width: 7px;
-    height: 7px;
-    box-shadow: 0 0 12px #9fffc477;
-  }
   .picker {
     position: relative;
     display: flex;

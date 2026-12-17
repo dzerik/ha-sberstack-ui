@@ -3,7 +3,7 @@
 const q = new URL(import.meta.url).search;
 const { LitElement, html, define, nothing, icon } = await import('../ui.js' + q);
 const { tr } = await import('../card-config.js' + q);
-const { playback, send } = await import('./playback.js' + q);
+const { playback, send, coverURL } = await import('./playback.js' + q);
 const { styles } = await import('./styles.js' + q);
 await Promise.all([import('./controls.js' + q), import('./nowplaying.js' + q)]);
 
@@ -41,6 +41,7 @@ class Deck extends LitElement {
     clearTimeout(this._noticeTimer);
     clearTimeout(this._gapTimer);
     this._gapUntil = 0;
+    this._art = null;
     this._player = null;
     this._notice = null;
   }
@@ -73,8 +74,50 @@ class Deck extends LitElement {
     return next;
   }
 
+  async _lookupArtwork(art, id) {
+    if (!art || art.pending || !/^[1-9][0-9]{0,19}$/.test(id) || !this.hass?.callWS) return;
+    art.pending = true;
+    try {
+      const meta = await this.hass.callWS({
+        type: this.modules?.zvuk ? 'zvuk/track_meta' : 'sboom/track_meta',
+        ids: [id],
+      });
+      if (art !== this._art || !this.isConnected) return;
+      const matched = meta?.tracks?.find((track) => String(track.id) === id);
+      art.url = coverURL(matched?.cover_url);
+      if (art.url) this.requestUpdate();
+    } catch {
+      /* The current player remains usable without the catalogue. */
+    }
+  }
+
+  _identified(e) {
+    e.stopPropagation();
+    if (e.detail.player === this.entity && !this._player?.cover && !this._player?.target)
+      this._lookupArtwork(this._art, e.detail.id);
+  }
+
   willUpdate() {
-    const next = this._display(playback(this));
+    let next = this._display(playback(this));
+    const track = next?.track,
+      media = track?.track_id;
+    if (!media || !next.connected) this._art = null;
+    else {
+      if (
+        this._art?.key !== next.key ||
+        this._art?.media !== media ||
+        this._art.connection !== this.hass.connection
+      )
+        this._art = { key: next.key, media, connection: this.hass.connection };
+      if (!next.cover && this._art.url) next = { ...next, cover: this._art.url };
+      const native = this.hass.entities?.[this.entity]?.platform === 'sboom_ha';
+      if (
+        native &&
+        !next.cover &&
+        (track.provider || this.hass.states[this.entity].attributes.provider) === 'zvuk'
+      )
+        this._lookupArtwork(this._art, String(media));
+    }
     if (this._player?.key !== next?.key) {
       this._notice = null;
       this._wake();
@@ -243,6 +286,7 @@ class Deck extends LitElement {
                         : html`<sberstack-deck-controls
                             .hass=${this.hass}
                             .state=${p}
+                            @zvuk-identified=${this._identified}
                             .zvuk=${!!this.modules?.zvuk}
                             .command=${this._command}
                           ></sberstack-deck-controls>`

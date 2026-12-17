@@ -192,6 +192,23 @@ class SberDeviceTable extends LitElement {
         th.not-sortable:hover {
           color: var(--secondary-text-color);
         }
+        .identity button {
+          display: flex;
+          align-items: center;
+          min-height: 24px;
+          background: none;
+          padding: 0;
+          border: 0;
+          color: var(--_text);
+          font: inherit;
+        }
+        .identity button:last-child {
+          color: var(--_secondary);
+          font-size: 12px;
+        }
+        .identity button:hover {
+          color: var(--_accent);
+        }
         th .sort-arrow {
           font-size: 11px;
           margin-left: 4px;
@@ -461,26 +478,24 @@ class SberDeviceTable extends LitElement {
                           />
                         </th>
                         <th
-                          role="columnheader"
-                          tabindex="0"
-                          aria-sort=${this._ariaSort('entity_id')}
-                          title="${t(this.hass, 'table.sort_by', { column: t(this.hass, 'table.col_entity') })}"
-                          @click=${() => this._onSort('entity_id')}
-                          @keydown=${(e) => this._onSortKeydown(e, 'entity_id')}
+                          class="identity"
+                          aria-sort=${['entity_id', 'name'].includes(this._sortCol) ? this._ariaSort(this._sortCol) : 'none'}
                         >
-                          ${t(this.hass, 'table.col_entity')}
-                          <span class="sort-arrow">${this._sortArrow('entity_id')}</span>
-                        </th>
-                        <th
-                          role="columnheader"
-                          tabindex="0"
-                          aria-sort=${this._ariaSort('name')}
-                          title="${t(this.hass, 'table.sort_by', { column: t(this.hass, 'table.col_name') })}"
-                          @click=${() => this._onSort('name')}
-                          @keydown=${(e) => this._onSortKeydown(e, 'name')}
-                        >
-                          ${t(this.hass, 'table.col_name')}
-                          <span class="sort-arrow">${this._sortArrow('name')}</span>
+                          ${[
+                           ['name', 'table.col_name'],
+                           ['entity_id', 'table.col_entity'],
+                         ].map(
+                           ([key, title]) =>
+                             html`<button
+                               type="button"
+                               title=${t(this.hass, 'table.sort_by', { column: t(this.hass, title) })}
+                               @click=${() => this._onSort(key)}
+                             >
+                               ${t(this.hass, title)}<span aria-hidden="true" class="sort-arrow"
+                                 >${this._sortArrow(key)}</span
+                               >
+                             </button>`,
+                         )}
                         </th>
                         <th
                           role="columnheader"

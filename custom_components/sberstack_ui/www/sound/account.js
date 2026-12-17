@@ -1,6 +1,6 @@
 /** Личный Zvuk. Панель и карточка используют одну сессию текущего пользователя HA. */
 const version = new URL(import.meta.url).search;
-const { LitElement, html, css, nothing, base, controls, define } = await import('../ui.js' + version);
+const { LitElement, html, css, nothing, base, controls, define, brand } = await import('../ui.js' + version);
 const { choiceStyles } = await import('./styles.js' + version);
 
 const sections = [
@@ -606,7 +606,9 @@ class StackAccount extends LitElement {
     if (this._dialog === 'replace') return this._login();
     if (this._connected) return this._summary();
     return html` <div class="line">
-        <strong class="grow">${this.account.expired ? 'Токен Zvuk истёк' : 'Подключить Zvuk'}</strong>
+        ${brand('music', 24)}<strong class="grow"
+          >${this.account.expired ? 'Токен Zvuk истёк' : 'Подключить Zvuk'}</strong
+        >
         ${this.account.expired ? this._button('Отключить', () => this._show('disconnect')) : nothing}
       </div>
       ${
@@ -640,7 +642,7 @@ class StackAccount extends LitElement {
         ?hidden=${!this.playable}
         @click=${() => this.playable && this._emit('flow')}
       >
-        Мой поток
+        ${brand('music', 20)} Мой поток
       </button>
       <sberstack-tabs
         label="Личная музыка"

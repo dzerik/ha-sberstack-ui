@@ -6,7 +6,7 @@
  */
 
 const _q = new URL(import.meta.url).search;
-const { LitElement, html, css, base, controls, define } = await import(`../../ui.js${_q}`);
+const { LitElement, html, css, base, controls, define, icon } = await import(`../../ui.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
 const { buttonStyles } = await import(`../shared-styles.js${_q}`);
 
@@ -134,6 +134,10 @@ class SberToolbar extends LitElement {
           }
           .counter {
             grid-column: span 2;
+            min-width: 0;
+            text-align: left;
+            font-size: 12px;
+            overflow-wrap: anywhere;
           }
           .health-badge {
             grid-column: 1 / -1;
@@ -276,12 +280,13 @@ class SberToolbar extends LitElement {
     return html`
       <!-- Primary action -->
       <button class="btn btn-success" @click=${() => this._dispatch('toolbar-wizard')}>
-        <span class="symbol" aria-hidden="true">➕</span> ${t(this.hass, 'toolbar.add_device')}
+        <span class="symbol" aria-hidden="true">${icon('plus')}</span> ${t(this.hass, 'toolbar.add_device')}
       </button>
 
       <div class="dropdown">
         <button class="btn btn-secondary" @click=${this._toggleBulk}>
-          ${t(this.hass, 'toolbar.maintenance')} ▾
+          <span class="symbol" aria-hidden="true">${icon('tools')}</span
+          >${t(this.hass, 'toolbar.maintenance')} ▾
         </button>
         ${
           this._bulkOpen
@@ -310,7 +315,7 @@ class SberToolbar extends LitElement {
       <div class="divider"></div>
 
       <button class="btn btn-secondary" @click=${() => this._dispatch('toolbar-refresh')}>
-        <span class="symbol" aria-hidden="true">↻</span> ${t(this.hass, 'toolbar.refresh')}
+        <span class="symbol" aria-hidden="true">${icon('refresh')}</span> ${t(this.hass, 'toolbar.refresh')}
       </button>
 
       <!-- Sync -->
@@ -319,17 +324,17 @@ class SberToolbar extends LitElement {
         ?disabled=${this.loading}
         @click=${() => this._dispatch('toolbar-republish')}
       >
-        ${this.loading ? t(this.hass, 'toolbar.publishing') : html`<span class="symbol" aria-hidden="true">📤</span> ${t(this.hass, 'toolbar.republish')}`}
+        ${this.loading ? t(this.hass, 'toolbar.publishing') : html`<span class="symbol" aria-hidden="true">${icon('upload')}</span> ${t(this.hass, 'toolbar.republish')}`}
       </button>
 
       <div class="divider"></div>
 
       <!-- Import / Export -->
       <button class="btn btn-secondary" @click=${() => this._dispatch('toolbar-export')}>
-        <span class="symbol" aria-hidden="true">📥</span> ${t(this.hass, 'toolbar.export')}
+        <span class="symbol" aria-hidden="true">${icon('download')}</span> ${t(this.hass, 'toolbar.export')}
       </button>
       <button class="btn btn-secondary" @click=${this._triggerImport}>
-        <span class="symbol" aria-hidden="true">📤</span> ${t(this.hass, 'toolbar.import')}
+        <span class="symbol" aria-hidden="true">${icon('upload')}</span> ${t(this.hass, 'toolbar.import')}
       </button>
       <input
         type="file"

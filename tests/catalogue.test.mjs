@@ -545,3 +545,38 @@ test('external book starts a chapter by type and returns to the book after switc
     },
   ]);
 });
+test('Station saves local delivery for the selected player without issuing playback', async (t) => {
+  const p = await boot(t);
+  await p.setViewportSize({ width: 320, height: 760 });
+  await p.evaluate(() => {
+    const base = window.ws;
+    window.ws = async (m) => (m.type === 'zvuk/delivery' ? { mode: m.mode || 'proxy' } : base(m));
+  });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await p.getByRole('tab', { name: 'Инструменты' }).click();
+  const option = p.getByRole('radio', { name: 'Прямая ссылка HA' });
+  await option.check({ timeout: 1800 });
+  assert.equal(await option.isChecked(), true);
+  assert.deepEqual(
+    await p.evaluate(() => calls.filter((m) => m.type === 'zvuk/delivery' || Array.isArray(m))),
+    [
+      { type: 'zvuk/delivery', player: 'media_player.max' },
+      { type: 'zvuk/delivery', player: 'media_player.max', mode: 'direct' },
+    ],
+  );
+  for (const el of await p.locator('sberstack-library label:has(input[type=radio])').all()) {
+    assert.ok(
+      await el.evaluate((label) => {
+        const box = label.querySelector('input').getBoundingClientRect();
+        const caption = label.querySelector('span').getBoundingClientRect();
+        return (
+          box.right <= caption.left &&
+          Math.abs((box.top + box.bottom - caption.top - caption.bottom) / 2) < 2 &&
+          caption.right <= innerWidth
+        );
+      }),
+    );
+  }
+  await p.getByLabel('Сущность').selectOption('media_player.tv');
+  assert.equal(await option.count(), 0);
+});

@@ -339,3 +339,27 @@ test('Две команды одному получателю за секунд�
   await button(page, 'Подтвердить').click();
   assert.equal((await calls(page)).filter((c) => c === 'replay_message').length, 1);
 });
+test('Имя и серый идентификатор в одной ячейке с сортировкой по обоим полям', async (t) => {
+  const page = await gate(t, { width: 1250 });
+  const row = page.locator('sberstack-gate-entity-row');
+  await row.waitFor();
+  const cell = row.locator('td.cell-name');
+  assert.equal(await cell.locator('code').textContent({ timeout: 1500 }), 'switch.desk');
+  assert.equal(await row.locator('td').count(), 8);
+  const th = page.locator('sberstack-gate-device-table th.identity');
+  assert.equal(await th.locator('button').count(), 2);
+  for (const i of [0, 1]) {
+    await th.locator('button').nth(i).click();
+    assert.equal(await th.getAttribute('aria-sort'), 'ascending');
+  }
+  for (const width of [1250, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    await row.evaluate((el) => (el.device = { ...el.device, entity_id: 'switch.' + 'x'.repeat(78) }));
+    const [name, eid] = await Promise.all([
+      cell.locator('.name-link').boundingBox(),
+      cell.locator('code').boundingBox(),
+    ]);
+    assert.ok(eid.y >= name.y + name.height - 1);
+    assert.ok(eid.x + eid.width <= width);
+  }
+});

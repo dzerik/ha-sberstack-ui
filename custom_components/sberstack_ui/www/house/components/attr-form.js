@@ -241,11 +241,11 @@ export class SberhomeAttrForm extends LitElement {
         // В режиме INVERT значение не задаётся (переключается текущее).
         return html`${modeSel}${invert
           ? html`<span class="hint">инвертировать</span>`
-          : html`<input
+          : html`<label class="attr-head"><input
               type="checkbox"
               .checked=${cur?.bool_value ?? false}
               @change=${(e) => this._set(field, e.target.checked)}
-            />`}`;
+            /><span>Значение</span></label>`}`;
       }
       case "INTEGER":
       case "FLOAT": {

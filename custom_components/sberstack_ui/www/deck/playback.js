@@ -33,7 +33,7 @@ function fromEntity(player) {
   };
 }
 
-function coverURL(src) {
+export function coverURL(src) {
   if (typeof src !== 'string' || !src.trim()) return '';
   try {
     const url = new URL(src, location.href);

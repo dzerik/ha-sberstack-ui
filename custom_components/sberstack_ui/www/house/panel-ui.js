@@ -25,7 +25,7 @@ export function icon(name) {
 }
 
 export function tabList({label, tabs, active, select, content}) {
-  const items = tabs.map(({id, label, count}) => ({id, label: count ? label + " (" + count + ")" : label}));
+  const items = tabs.map(({id, label, count}) => ({id, path: paths[id === "intents" ? "scenarios" : id], label: count ? label + " (" + count + ")" : label}));
   return html`<sberstack-tabs .label=${label} .items=${items} .current=${active}
     @sberstack-tab=${event => {
       if (event.target === event.currentTarget) select(event.detail.id);

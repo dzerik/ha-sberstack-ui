@@ -60,16 +60,9 @@ export class SberhomeVoiceView extends Localized(LitElement) {
         display: flex; padding: 3px; border-radius: var(--ss-radius, 4px);
         background: var(--sh-hover); border: 1px solid var(--sh-line);
       }
-      .sources label { flex: 1; position: relative; min-width: 0; }
-      .sources input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-      .sources span {
-        display: grid; place-items: center; padding: 8px; min-height: 38px;
-        border: 1px solid transparent; border-radius: var(--ss-radius, 4px); color: var(--sh-muted);
-      }
-      .sources input:checked + span {
-        background: var(--sh-surface); border-color: var(--sh-line); font-weight: 600; color: var(--sh-accent);
-      }
-      .sources input:focus-visible + span { outline: 2px solid var(--sh-accent); outline-offset: -2px; }
+      .sources label { flex: 1; min-width: 0; min-height: 42px; padding: 5px 8px; border-radius: var(--ss-radius); color: var(--sh-muted); }
+      .sources input[type="radio"] { width: 17px; height: 17px; accent-color: var(--sh-accent); }
+      .sources label:has(input:checked) { background: var(--sh-surface); font-weight: 600; color: var(--sh-accent); box-shadow: inset 0 0 0 1px var(--sh-line); }
       .sources input:disabled + span { opacity: .55; }
       button:disabled, select:disabled, input:disabled { opacity: .55; cursor: default; }
       :where(button, select, textarea, input, summary, audio):focus-visible {

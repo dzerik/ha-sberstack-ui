@@ -1,5 +1,5 @@
 const q = new URL(import.meta.url).search;
-const { html, css, base, controls, define, LitElement, nothing, icon, formatPosition } = await import(
+const { html, css, base, controls, define, LitElement, nothing, icon, brand, formatPosition } = await import(
   './ui.js' + q
 );
 const { tr, choices, outputs, outputGroups, playbackFor, availablePlayer } = await import(
@@ -345,7 +345,7 @@ define(
               >`
         }
         ${this.stream || this.moving ? html`<button class="switch send" aria-label=${this.t('Передать', 'Transfer')} title=${this.t('Передать с текущей позиции', 'Transfer from current position')} ?disabled=${this.disabled || !!this.moving} @click=${this.openTransfer}>${icon(this.moving ? 'busy' : 'transfer')}<span>${this.moving ? this.t('Передаю…', 'Moving…') : this.t('Передать', 'Transfer')}</span></button>` : nothing}
-        ${this.providers.zvuk ? html`<span class="provider" role="status"><i></i>${this.t('Zvuk доступен', 'Zvuk available')}</span>` : nothing}
+        ${this.providers.zvuk ? html`<span class="provider" role="status">${brand('music', 19)}${this.t('Zvuk доступен', 'Zvuk available')}</span>` : nothing}
         ${this.full && this.providers.zvuk && !this.native && this.entity && this.section === 'catalog' ? html`<button class="switch" aria-label="Перекодировать в MP3" aria-pressed=${String(!!this.transcode)} title="Перекодировать в MP3 через FFmpeg" @click=${() => (this.transcode = !this.transcode)}>MP3</button>` : nothing}
         ${this.full && h.user.is_admin ? html`<button class="cards" title=${this.t('Карточки', 'Cards')} aria-label=${this.t('Карточки', 'Cards')} @click=${() => this.dispatchEvent(new CustomEvent('configure-card'))}>${icon('cards')}<span>${this.t('Карточки', 'Cards')}</span></button>` : nothing}
       </div>`;
@@ -491,7 +491,9 @@ define(
                           .checked=${id === chosen?.[0]}
                           @change=${() => (this.recipient = id)}
                         />
-                        <span>${name}</span></label
+                        ${this.hass.entities[id].platform === 'sboom_ha' ? brand('speaker') : icon('devices')}<span
+                          >${name}</span
+                        ></label
                       >`,
                   )}
                 </div>

@@ -1,5 +1,5 @@
 const q = new URL(import.meta.url).search;
-const { html, css, base, controls, define, LitElement, nothing, icon } = await import('./ui.js' + q);
+const { html, css, base, controls, define, LitElement, nothing, icon, brand } = await import('./ui.js' + q);
 const { tr, issue } = await import('./card-config.js' + q);
 const { sections, modulesFor } = await import('./model.js' + q);
 
@@ -142,7 +142,9 @@ define(
         ? ids.map(
             (id) =>
               html`<a class="row" href=${'/sberstack/' + id}
-                ><span class="tile">${icon(id)}</span><b>${labels[id]}</b>${icon('arrow')}</a
+                ><span class="tile"
+                  >${brand(id === 'music' && !modulesFor(this.hass).zvuk ? 'speaker' : id, 28)}</span
+                ><b>${labels[id]}</b>${icon('arrow')}</a
               >`,
           )
         : html`<a class="row" href="/sberstack">SberStack ${icon('arrow')}</a>`;

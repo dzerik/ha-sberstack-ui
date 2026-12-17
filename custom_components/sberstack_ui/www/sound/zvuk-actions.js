@@ -60,6 +60,13 @@ class StackZvukActions extends LitElement {
       if (lookup !== this._lookup) return;
       if (current?.track_id && current.revision) {
         this.item = { kind: 'track', id: String(current.track_id) };
+        this.dispatchEvent(
+          new CustomEvent('zvuk-identified', {
+            bubbles: true,
+            composed: true,
+            detail: { id: this.item.id, player: this.player },
+          }),
+        );
         this.account = { connected: true, revision: current.revision };
         return;
       }

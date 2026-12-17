@@ -42,6 +42,7 @@ class Library extends LitElement {
     resume: { attribute: false },
     historyMode: { state: true },
     sleep: { state: true },
+    delivery: { state: true },
     entity: { attribute: false },
     busy: { state: true },
     error: { state: true },
@@ -114,6 +115,34 @@ class Library extends LitElement {
         background: var(--_tint);
         border-radius: var(--ss-radius, 4px);
       }
+      .delivery {
+        margin: 0;
+        padding: 0 0 14px;
+        min-width: 0;
+        border: 0;
+        border-bottom: 1px solid var(--_line);
+      }
+      .delivery legend {
+        font-weight: 600;
+        padding: 0 0 6px;
+      }
+      .delivery label {
+        min-height: 44px;
+        padding: 4px 8px;
+        border-radius: var(--ss-radius);
+      }
+      .delivery label:has(input:checked) {
+        background: var(--_tint);
+        color: var(--_accent);
+      }
+      .delivery input {
+        width: 18px;
+        height: 18px;
+      }
+      .delivery small {
+        display: block;
+        margin-top: 8px;
+      }
       .check {
         display: flex;
         align-items: center;
@@ -180,7 +209,7 @@ class Library extends LitElement {
     this.transcode = false;
     this.selected = this.add = this.home = this.tools = this.queue = this.account = null;
     this.targets = [];
-    this.sleep = null;
+    this.sleep = this.delivery = null;
     this.historyMode = this.native && this.resume?.kind !== 'profile' ? 'speaker' : 'profile';
     if (!keep || !this.data) this.init();
   }
@@ -675,46 +704,54 @@ class Library extends LitElement {
     >
       <div class="stack" slot=${current}>
         ${
-        current === 'local'
-          ? history.length
-            ? history.map(
-                (row) =>
-                  html`<button
-                    class="item"
-                    @click=${() => this.dispatchEvent(new CustomEvent('return-source', { detail: row }))}
-                  >
-                    <span
-                      ><b>${row.song || row.title}</b
-                      ><small>${row.song ? row.title : 'Вернуться к списку'}</small></span
+          current === 'local'
+            ? history.length
+              ? history.map(
+                  (row) =>
+                    html`<button
+                      class="item"
+                      @click=${() => this.dispatchEvent(new CustomEvent('return-source', { detail: row }))}
                     >
-                  </button>`,
-              )
-            : html`<small>С этого выхода пока ничего не запускали в панели.</small>`
-          : current === 'speaker'
-            ? this.home
-              ? html`<sberstack-sound-history
-                  .entryId=${this.home.entry_id}
-                  .pairId=${this.home.pair_id}
-                  .hass=${this.hass}
-                  ._scope=${this.resume?.kind === 'launches' ? 'launches' : 'played'}
-                  .startBlocked=${this.busy}
-                  @history-play=${(e) => this.run((w) => this.start(w, e.detail))}
-                ></sberstack-sound-history>`
-              : nothing
-            : html`${
-                this.data?.connected
-                  ? html`${this.data.tracks.length ? this.data.tracks.map((item) => this.row(item, 'track')) : 'История Zvuk пока пуста.'}
-                    ${this.data.next_offset != null ? html`<button ?disabled=${this.busy} @click=${() => this.readHistory(this.data.next_offset)}>Показать ещё</button>` : nothing}`
-                  : this.busy
-                    ? nothing
-                    : html`<small>Подключите профиль Zvuk в «Библиотеке».</small>`
-              }`
-      }
+                      <span
+                        ><b>${row.song || row.title}</b
+                        ><small>${row.song ? row.title : 'Вернуться к списку'}</small></span
+                      >
+                    </button>`,
+                )
+              : html`<small>С этого выхода пока ничего не запускали в панели.</small>`
+            : current === 'speaker'
+              ? this.home
+                ? html`<sberstack-sound-history
+                    .entryId=${this.home.entry_id}
+                    .pairId=${this.home.pair_id}
+                    .hass=${this.hass}
+                    ._scope=${this.resume?.kind === 'launches' ? 'launches' : 'played'}
+                    .startBlocked=${this.busy}
+                    @history-play=${(e) => this.run((w) => this.start(w, e.detail))}
+                  ></sberstack-sound-history>`
+                : nothing
+              : html`${
+                  this.data?.connected
+                    ? html`${this.data.tracks.length ? this.data.tracks.map((item) => this.row(item, 'track')) : 'История Zvuk пока пуста.'}
+                      ${this.data.next_offset != null ? html`<button ?disabled=${this.busy} @click=${() => this.readHistory(this.data.next_offset)}>Показать ещё</button>` : nothing}`
+                    : this.busy
+                      ? nothing
+                      : html`<small>Подключите профиль Zvuk в «Библиотеке».</small>`
+                }`
+        }
       </div></sberstack-tabs
     >`;
   }
+  setDelivery(mode) {
+    return this.run(async (wait) => {
+      this.delivery = await wait(this.ws('zvuk/delivery', { player: this.entity, mode }));
+    });
+  }
   setSleep(minutes) {
     return this.run(async (wait) => {
+      if (this.hass.entities?.[this.entity]?.platform === 'yandex_station' && !this.delivery) {
+        this.delivery = await wait(this.ws('zvuk/delivery', { player: this.entity }).catch(() => null));
+      }
       this.sleep = await wait(
         this.ws('zvuk/sleep', { player: this.entity, ...(minutes == null ? {} : { minutes }) }),
       );
@@ -724,33 +761,57 @@ class Library extends LitElement {
     const state = this.hass.states[this.entity],
       a = state.attributes;
     const canVolume = !!(a.supported_features & 4);
-    return html`<strong>Таймер сна</strong>
+    return html`${
+        this.delivery?.mode
+          ? html`<fieldset class="delivery" ?disabled=${this.busy}>
+              <legend>Как передавать на Алису</legend>
+              ${[
+        ['proxy', 'Через YandexStation'],
+        ['direct', 'Прямая ссылка HA'],
+      ].map(
+        ([mode, label]) =>
+          html`<label>
+            <input
+              type="radio"
+              name="delivery"
+              .checked=${this.delivery.mode === mode}
+              @change=${() => this.setDelivery(mode)}
+            /><span>${label}</span>
+          </label>`,
+      )}
+              <small
+                >${this.delivery.mode === 'direct' ? 'Станция читает временный файл прямо с HA по локальной сети.' : 'Файл из HA передаёт локальный модуль YandexStation.'}
+                Выбор для этой станции применится со следующего запуска.</small
+              >
+            </fieldset>`
+          : nothing
+      }<strong>Таймер сна</strong>
       ${
         this.sleep?.active
           ? html`<div class="row">
                 ${[15, 30, 45, 60, 90].map((minutes) => html`<button ?disabled=${this.busy} @click=${() => this.setSleep(minutes)}>${minutes} мин</button>`)}
               </div>
               ${
-         this.sleep.until > Date.now() / 1000
-           ? html`<div class="row">
-               Пауза в
-               ${new Date(this.sleep.until * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
-               <button ?disabled=${this.busy} @click=${() => this.setSleep(0)}>Отменить</button>
-             </div>`
-           : nothing
-       }`
+                this.sleep.until > Date.now() / 1000
+                  ? html`<div class="row">
+                      Пауза в
+                      ${new Date(this.sleep.until * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
+                      <button ?disabled=${this.busy} @click=${() => this.setSleep(0)}>Отменить</button>
+                    </div>`
+                  : nothing
+              }`
           : html`<small
                 >${a.supported_features & 1 ? 'Запустите музыку из панели Zvuk на этом выходе.' : 'Плеер не поддерживает паузу.'}</small
               ><button ?disabled=${this.busy} @click=${() => this.setSleep()}>Обновить</button>`
       }
       ${
-         canVolume
-           ? html`<strong>Громкость</strong>
-               <div class="row">
-                 ${[10, 20, 30, 50].map((n) => html`<button ?disabled=${this.busy} @click=${() => this.run((w) => w(this.hass.callService('media_player', 'volume_set', { entity_id: this.entity, volume_level: n / 100 })))}>${n}%</button>`)}
-               </div>`
-           : nothing
-       }
+        canVolume
+          ? html`<strong>Громкость</strong>
+              <div class="row">
+                ${[10, 20, 30, 50].map((n) => html`<button ?disabled=${this.busy} @click=${() => this.run((w) => w(this.hass.callService('media_player', 'volume_set', { entity_id: this.entity, volume_level: n / 100 })))}>${n}%</button>`)}
+              </div>`
+          : nothing
+      }
       <strong>Подключение</strong
       ><small
         >${a.friendly_name || this.entity} · ${this.hass.entities[this.entity].platform} ·

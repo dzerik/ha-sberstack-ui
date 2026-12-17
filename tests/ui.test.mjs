@@ -18,7 +18,14 @@ test('independent controls and plain text', async (t) => {
   });
   assert.deepEqual(await page.evaluate(() => window.queries), ['AC/DC']);
   assert.equal(await page.getByRole('alert').innerText(), '<img src=x>');
-  assert.equal(await page.locator('img').count(), 0);
+  assert.equal(await page.locator('sberstack-state img').count(), 0);
+  assert.equal(await page.locator('img:not(.brand-icon)').count(), 0);
+  assert.ok((await page.locator('.brand-icon').count()) > 0);
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('sberstack-nav')].every((nav) =>
+      [...nav.shadowRoot.querySelectorAll('.brand-icon')].every((img) => img.naturalWidth > 0),
+    ),
+  );
   assert.equal(await page.locator('a[aria-current=page]').count(), 1);
   assert.deepEqual(errors, []);
 });

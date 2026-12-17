@@ -1,6 +1,6 @@
 const q = new URL(import.meta.url).search;
 const { outputMemory, rememberOutput } = await import('./outputs.js' + q);
-const { html, css, base, controls, define, LitElement, icon, nothing } = await import('./ui.js' + q);
+const { html, css, base, controls, define, LitElement, icon, brand, nothing } = await import('./ui.js' + q);
 const { sections, selectPage, modulesFor, inspectModules, routeParts } = await import('./model.js' + q);
 await Promise.all([import('./blocks.js' + q), import('./workspace.js' + q)]);
 const { playbackFor } = await import('./card-config.js' + q);
@@ -132,6 +132,9 @@ define(
           width: 42px;
           height: 42px;
           border-radius: var(--ss-radius, 4px);
+        }
+        header strong {
+          letter-spacing: -0.5px;
         }
         .logo {
           width: 34px;
@@ -419,7 +422,7 @@ define(
 
     _link(id, href, title, description) {
       return html`<a href=${href}
-        ><span class="glyph">${icon(id)}</span>
+        ><span class="glyph">${brand(id === 'music' && !this._view.modules.zvuk ? 'speaker' : id, 32)}</span>
         <span><strong>${title}</strong>${description ? html`<small>${description}</small>` : nothing}</span>
         ${icon('arrow')}</a
       >`;
@@ -489,12 +492,17 @@ define(
       const music = current === 'music';
       const nav =
         items.length > 1
-          ? html`<sberstack-nav inline .items=${items} .current=${current} .label=${t.nav}></sberstack-nav>`
+          ? html`<sberstack-nav
+              inline
+              .items=${view.modules.zvuk ? items : items.map((i) => (i.id === 'music' ? { ...i, brand: 'speaker' } : i))}
+              .current=${current}
+              .label=${t.nav}
+            ></sberstack-nav>`
           : nothing;
       return html`<div class=${music ? 'listening' : current === 'overview' ? 'shell' : 'work'}>
         <header>
           <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
-          <span class="logo">${icon('stack')}</span><strong>SberStack</strong>${nav}
+          <span class="logo">${brand('stack', 32)}</span><strong>SberStack</strong>${nav}
         </header>
         <main>
           <article>
