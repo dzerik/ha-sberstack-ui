@@ -154,6 +154,7 @@ test('playlist pagination, track action menu, no external queue controls and exp
       action: 'start',
       player: 'media_player.tv',
       track_ids: ['3', '7'],
+      source: { kind: 'playlist', id: '4', title: 'Русский рок' },
       transcode: true,
     },
     {
@@ -161,6 +162,7 @@ test('playlist pagination, track action menu, no external queue controls and exp
       action: 'start',
       player: 'media_player.tv',
       track_ids: ['3', '7'],
+      source: { kind: 'playlist', id: '4', title: 'Русский рок' },
       index: 0,
       transcode: true,
     },

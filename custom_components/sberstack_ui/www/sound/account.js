@@ -83,6 +83,7 @@ class StackAccount extends LitElement {
       _more: { state: true },
       _panel: { state: true },
       _busy: { state: true },
+      _qr: { state: true },
       _error: { state: true },
       _notice: { state: true },
       _dialog: { state: true },
@@ -109,6 +110,7 @@ class StackAccount extends LitElement {
   }
 
   _reset(notice = '') {
+    this._endLogin();
     this._clearPassword();
     this._requestId++;
     this._busy = this._dialog = this._section = '';
@@ -133,6 +135,7 @@ class StackAccount extends LitElement {
     // Lit продолжает запланированные обновления после удаления элемента.
     // Сброс выбора при уходе из каталога не должен снова запросить списки.
     if (this.isConnected === false) return;
+    if (this._qr && this._qr.connection !== this.hass?.connection) this._endLogin();
     const old = changed.get('account');
     const switched = this._owner && this._owner !== this.hass?.user?.id;
     this._owner = this.hass?.user?.id;
@@ -510,15 +513,117 @@ class StackAccount extends LitElement {
   }
 
   _show(dialog = '') {
+    this._endLogin();
     this._clearPassword();
     this._dialog = dialog;
     this._error = this._notice = '';
   }
 
+  _endLogin(confirmed = false) {
+    const qr = this._qr;
+    if (!qr) return;
+    clearTimeout(qr.timer);
+    this._qr = null;
+    if (!confirmed && qr.session) qr.cancel();
+  }
+
+  async _startLogin() {
+    this._endLogin();
+    this._clearPassword();
+    this._error = '';
+    const hass = this.hass,
+      user = hass.user?.id,
+      revision = this.account?.revision || '';
+    const qr = { connection: hass.connection };
+    this._qr = qr;
+    const valid = () =>
+      this.isConnected &&
+      this._qr === qr &&
+      user === this.hass?.user?.id &&
+      (this.account?.revision || '') === revision &&
+      this.hass.connection === hass.connection;
+    const send = (action) =>
+      hass.callApi('POST', 'zvuk/account', {
+        action,
+        revision,
+        ...(qr.session ? { session: qr.session } : {}),
+      });
+    const fail = () => {
+      if (!valid()) return;
+      this._endLogin();
+      this._error = 'Вход не подтверждён или срок кода истёк. Запросите новый код.';
+    };
+    const poll = async () => {
+      if (!valid()) return this._qr === qr && this._endLogin();
+      if (Date.now() >= qr.deadline) return fail();
+      try {
+        const status = await send('poll');
+        if (!valid()) return;
+        if (status.pending) qr.timer = setTimeout(poll, qr.delay);
+        else if (status.connected) {
+          this._endLogin(true);
+          this._emit('changed', status);
+        } else fail();
+      } catch {
+        fail();
+      }
+    };
+    try {
+      const result = await send('start');
+      qr.session = result.session;
+      qr.cancel = () =>
+        send('cancel').catch(async () => {
+          // Confirmation may have committed just before the cancellation reached HA.
+          if (!this.isConnected || this._qr || this.hass?.user?.id !== user) return;
+          const status = await this.hass.callWS({ type: 'zvuk/account', action: 'status' }).catch(() => null);
+          if (
+            this.isConnected &&
+            !this._qr &&
+            this.hass?.user?.id === user &&
+            status &&
+            status.revision !== revision
+          )
+            this._emit('changed', status);
+        });
+      if (!valid()) return qr.cancel();
+      const url = new URL(result.url);
+      if (
+        url.origin !== 'https://id.zvuk.com' ||
+        url.username ||
+        url.password ||
+        !result.image?.startsWith('data:image/png;base64,')
+      )
+        return fail();
+      qr.image = result.image;
+      qr.url = url.href;
+      qr.deadline = Date.now() + result.expires_in * 1000;
+      qr.delay = Math.max(2, result.interval) * 1000;
+      qr.timer = setTimeout(poll, qr.delay);
+      this.requestUpdate();
+    } catch {
+      fail();
+    }
+  }
+
   _login() {
-    return html` <p>
-        Войдите на <a href="https://zvuk.com/" target="_blank" rel="noopener noreferrer">zvuk.com</a>,
-        откройте
+    const qr = this._qr;
+    if (qr)
+      return html`<div class="signin">
+        ${
+          qr.image
+            ? html`<img alt="QR-код для входа в Zvuk" src=${qr.image} />
+                <p>Отсканируйте код камерой телефона или откройте ссылку и подтвердите вход.</p>
+                <a href=${qr.url} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"
+                  >Открыть Zvuk</a
+                >`
+            : html`<span role="status">Получаем код…</span>`
+        }
+        ${this._button('Отменить вход', () => this._endLogin())}
+      </div>`;
+    return html`<div class="line">${this._button('Войти по QR-коду', this._startLogin, true)}</div>
+      <p>
+        Для входа по токену войдите на
+        <a href="https://zvuk.com/" target="_blank" rel="noopener noreferrer">zvuk.com</a>, откройте
         <a href="https://zvuk.com/api/tiny/profile" target="_blank" rel="noopener noreferrer"
           >данные профиля</a
         >
@@ -543,7 +648,7 @@ class StackAccount extends LitElement {
             }
           }}
         />
-        ${this._button(this.account.expired || this._connected ? 'Заменить' : 'Подключить', this._connect, true)}
+        ${this._button(this.account.expired || this._connected ? 'Заменить' : 'Подключить', this._connect)}
         ${this._connected ? this._button('Отмена', () => this._show()) : nothing}
       </div>`;
   }
@@ -1095,6 +1200,21 @@ class StackAccount extends LitElement {
     return [
       choiceStyles,
       css`
+        .signin {
+          display: grid;
+          justify-items: center;
+          gap: 10px;
+          text-align: center;
+        }
+        .signin img {
+          width: min(240px, 100%);
+          height: auto;
+          border-radius: 4px;
+        }
+        .signin p {
+          max-width: 32em;
+          margin: 0;
+        }
         :host {
           display: block;
           min-width: 0;

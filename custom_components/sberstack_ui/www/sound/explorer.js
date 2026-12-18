@@ -3,8 +3,10 @@ await import('./menu.js' + new URL(import.meta.url).search);
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, base, icon, define, nothing } = await import('../ui.js' + version);
 const { playbackFor } = await import('../card-config.js' + version);
-const { recordSource } = await import('../outputs.js' + version);
-const { musicItem, sequenceFrom, playZvukTrack, isCurrent } = await import('./music.js' + version);
+const { recordSource, queueSource } = await import('../outputs.js' + version);
+const { musicItem, sequenceFrom, bindEntries, playZvukTrack, isCurrent } = await import(
+  './music.js' + version
+);
 await Promise.all(
   ['./track-row', './tile', './actions', './zvuk-actions', './account'].map(
     (path) => import(path + '.js' + version),
@@ -15,6 +17,13 @@ const ID = /^[1-9]\d{0,19}$/;
 const LINK = /^(?:[a-z][\w+.-]*:\/\/|(?:[\w-]+\.)*zvuk\.com\/|zvk\.onelink\.me\/)/i;
 const groups = { artist: 'artists', release: 'releases', track: 'tracks', playlist: 'playlists' };
 const labels = { artist: 'Исполнитель', release: 'Альбом', playlist: 'Плейлист' };
+const shelves = {
+  main: 'Главная Zvuk',
+  new: 'Новинки',
+  genres: 'Жанры',
+  editorial: 'Выбор редакции',
+  radio: 'Радио',
+};
 const errors = {
   expired: 'Обновите профиль в «Библиотеке».',
   not_connected: 'Подключите профиль Zvuk в «Библиотеке».',
@@ -225,6 +234,13 @@ class Explorer extends LitElement {
     if (kind === 'search') return this._search(view.query.trim(), typing);
     if (kind === 'discover') return this.hass.callWS({ type: 'zvuk/music', action: 'discover' });
     const content_id = String(item.id);
+    if (kind === 'grid' || kind === 'related')
+      return this.hass.callWS({
+        type: 'zvuk/discover',
+        section: kind === 'grid' ? content_id : 'related',
+        ...(kind === 'related' ? { content_id } : {}),
+        ...(more ? { offset: data.stations.length } : {}),
+      });
     if (kind === 'playlist')
       return this.hass.callWS({
         type: 'zvuk/music',
@@ -255,10 +271,14 @@ class Explorer extends LitElement {
         if (!this._stack.includes(view)) return;
         if (!data) throw Error('missing');
         if (more) {
-          const key = view.kind === 'artist' ? 'releases' : 'tracks';
+          const key = view.kind === 'grid' ? 'stations' : view.kind === 'artist' ? 'releases' : 'tracks';
           view.data = { ...view.data, ...data, [key]: [...(view.data[key] || []), ...(data[key] || [])] };
         } else {
           view.data = { ...view.item, ...data };
+          if (data.sections)
+            view.data.tracks = data.sections.flatMap((block) =>
+              block.items.filter((i) => i.type === 'track'),
+            );
         }
       })
       .catch(() => {
@@ -285,7 +305,19 @@ class Explorer extends LitElement {
         return this._load(view);
       }
     }
-    if (!labels[type] || !ID.test(item.id)) return;
+    if (type === 'station') {
+      if (!this._canPlay || this._native)
+        return this._toast('Выберите внешний плеер с поддержкой интернет-радио.', 'warning');
+      return this._run(
+        () => this.hass.callWS({ type: 'zvuk/station', player: this.entity, content_id: String(item.id) }),
+        'Радио включено',
+      );
+    }
+    const grid =
+      type === 'grid' &&
+      this.modules.zvuk &&
+      (Object.hasOwn(shelves, item.id) || /^[a-z0-9_]{1,48}_grid$/.test(item.id));
+    if (!grid && (!(labels[type] || (type === 'related' && this.modules.zvuk)) || !ID.test(item.id))) return;
     if (type === 'playlist' && !this.modules.zvuk) return this._start(item, type);
     const view = { kind: type, item };
     this._navigate(view);
@@ -405,7 +437,9 @@ class Explorer extends LitElement {
       if (!loaded) this._toast('Не удалось получить продолжение. Играют загруженные треки.', 'warning');
       if (kind === 'playlist') item = view.data;
     }
-    const result = await this._sendPlay(item, kind);
+    const origin = queueSource({ kind: view.kind, title, id: view.item?.id });
+    const result = await this._sendPlay(item, kind, origin);
+    if (kind !== 'track') bindEntries(result, view.data?.tracks);
     if (result?.success === false) throw Error('play');
     if (hass.user?.id === this.hass.user?.id)
       recordSource(
@@ -414,7 +448,7 @@ class Explorer extends LitElement {
         entity,
       );
   }
-  async _sendPlay(item, kind) {
+  async _sendPlay(item, kind, origin = {}) {
     const player = this.entity;
     const id = String(item.id ?? item.track_id);
     const extra = this.transcode && !this._native ? { transcode: true } : {};
@@ -425,12 +459,20 @@ class Explorer extends LitElement {
         player,
         id,
         extra.transcode,
-        this._native ? null : sequenceFrom(this._view.data?.tracks, item),
+        this._native ? null : sequenceFrom(this._view.data?.tracks, item, this._view.data?.playback_ids),
+        origin,
       );
     }
     if (!this._native) {
       const track_ids = item.tracks.slice(0, 2000).map((t) => String(t.id ?? t.track_id));
-      return this.hass.callWS({ type: 'zvuk/queue', action: 'start', player, track_ids, ...extra });
+      return this.hass.callWS({
+        type: 'zvuk/queue',
+        action: 'start',
+        player,
+        track_ids,
+        ...extra,
+        ...origin,
+      });
     }
     const result = await this.hass.callWS({
       type: 'sboom/play',
@@ -465,6 +507,7 @@ class Explorer extends LitElement {
           action: 'start',
           player: this.entity,
           track_ids: ids,
+          ...queueSource({ kind, id: seed, title: 'Подбор · ' + (item.title || seed) }),
           transcode: !!this.transcode,
         });
       }
@@ -528,6 +571,7 @@ class Explorer extends LitElement {
       .anchor=${anchor}
       .play=${this._canPlay ? () => this._start(raw) : null}
       .openItem=${() => this._open({ ...raw, type: item.kind })}
+      .related=${this.modules.zvuk ? () => this._open({ type: 'related', id: item.id, title: 'Похожие · ' + item.title }) : null}
       .enqueue=${this._target && this._canPlay ? () => this._enqueue(item.id) : null}
       @dismiss=${close}
     ></sberstack-music-menu>`;
@@ -607,7 +651,7 @@ class Explorer extends LitElement {
           html`<div class="tile-wrap" style=${palette(item)}>
             <sberstack-sound-tile .item=${{ ...item, type }} .shape=${type === 'artist' ? 'round' : 'square'}>
             </sberstack-sound-tile>
-            ${this._more(item, type)}
+            ${labels[type] ? this._more(item, type) : nothing}
           </div>`,
       )}
     </div>`;
@@ -760,6 +804,29 @@ class Explorer extends LitElement {
       </div>`;
   }
 
+  _shelves(view) {
+    const { sections = [], stations = [] } = view.data;
+    if (stations.length)
+      return html`${this._native || !this._canPlay ? html`<p class="hint">Для эфира выберите внешний плеер с поддержкой интернет-радио.</p>` : nothing}
+      ${this._shelf(stations, 'station', true)}
+      ${stations.length % 50 === 0 && stations.length < 10000 ? html`<button class="action" ?disabled=${!!view.pending} @click=${() => this._load(view, false, true)}>Ещё станции</button>` : nothing}`;
+    if (!sections.length) return html`<p class="hint">Здесь пока нет подборок.</p>`;
+    return html`<div class="sections">
+      ${sections.map(
+        ({ title, items }) =>
+          html`<section>
+            ${title ? html`<h3 class="section-title">${title}</h3>` : nothing}
+            ${Array.from(new Set(items.map((i) => i.type))).map((type) => {
+              const rows = items.filter((i) => i.type === type);
+              return type === 'track'
+                ? html`<div class="rows">${rows.map((t) => this._row(t))}</div>`
+                : this._shelf(rows, type, sections.length === 1);
+            })}
+          </section>`,
+      )}
+    </div>`;
+  }
+
   _page(view) {
     const { kind, data, error, pending } = view;
     if (!data && !error && (pending || kind === 'search'))
@@ -769,7 +836,7 @@ class Explorer extends LitElement {
         ${error} <button class="action" @click=${() => this._load(view)}>Повторить</button>
       </p>`;
     return html`${error ? html`<p role="alert" class="hint">${error}</p>` : nothing}
-    ${kind === 'discover' || kind === 'search' ? this._results(view) : this._detail(view)}`;
+    ${kind === 'grid' ? this._shelves(view) : ['related', 'discover', 'search'].includes(kind) ? this._results(view) : this._detail(view)}`;
   }
 
   _cross() {
@@ -835,6 +902,7 @@ class Explorer extends LitElement {
           else if (e.detail.item) this._open(e.detail.item);
         }}
       >
+        ${view.kind === 'discover' && this.modules.zvuk ? html`<nav class="browse" aria-label="Разделы каталога">${Object.entries(shelves).map(([id, title]) => html`<button class="action" @click=${() => this._open({ type: 'grid', id, title })}>${title}</button>`)}</nav>` : nothing}
         ${this._page(view)}
       </div>
       ${this._actions()}`;
@@ -851,6 +919,19 @@ class Explorer extends LitElement {
         font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
       }
 
+      .browse {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin: 0 0 14px;
+      }
+      .browse button.action {
+        font: inherit;
+        font-size: 13px;
+        padding: 6px 10px;
+        min-height: 36px;
+        border-radius: 4px;
+      }
       form {
         position: relative;
         display: block;

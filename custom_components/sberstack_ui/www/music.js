@@ -13,6 +13,20 @@ const features = {
   volume_set: 4,
   volume_mute: 8,
 };
+
+function lyricPreferences(key) {
+  const options = {};
+  if (!key) return options;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (saved?.fallback === true) options.fallback = true;
+    if (saved?.estimated === true) options.estimated = true;
+  } catch {
+    // Missing or blocked storage never grants consent.
+  }
+  return options;
+}
+
 function position(state) {
   const a = state.attributes;
   const elapsed =
@@ -43,8 +57,26 @@ define(
       busy: { state: true },
       error: { state: true },
       lyrics: { state: true },
+      lyricOptions: { state: true },
     };
-    static styles = [base, controls, styles];
+    static styles = [
+      base,
+      controls,
+      styles,
+      css`
+        .lyric-options summary {
+          padding-block: 8px;
+          color: var(--_accent);
+          cursor: pointer;
+        }
+        .lyric-options label {
+          min-height: 36px;
+        }
+        .lyric-options small {
+          margin-inline-start: 22px;
+        }
+      `,
+    ];
     get id() {
       return this.config?.entity;
     }
@@ -62,10 +94,15 @@ define(
     }
     connectedCallback() {
       super.connectedCallback();
+      window.addEventListener('storage', this.syncLyrics);
+      window.addEventListener('sberstack-lyrics-change', this.syncLyrics);
       this.requestUpdate();
     }
     disconnectedCallback() {
       super.disconnectedCallback();
+      window.removeEventListener('storage', this.syncLyrics);
+      window.removeEventListener('sberstack-lyrics-change', this.syncLyrics);
+      this.preferenceKey = null;
       clearInterval(this.timer);
       this.timer = null;
       this.identity = null;
@@ -79,10 +116,17 @@ define(
         this.hass?.entities?.[this.id]?.device_id,
         this.attrs.pair_id,
         this.kind === 'lyrics' ? this.attrs.media_content_id : null,
+        this.kind === 'lyrics' && !this.native && [this.lyricOptions?.fallback, this.lyricOptions?.estimated],
         this.kind === 'speaker' && modulesFor(this.hass).sberhome,
       ]);
     }
     willUpdate() {
+      const owner = this.kind === 'lyrics' && !this.native && this.hass?.user?.id;
+      const preferenceKey = owner ? 'sberstack.lyrics.' + owner : null;
+      if (preferenceKey !== this.preferenceKey) {
+        this.preferenceKey = preferenceKey;
+        this.lyricOptions = lyricPreferences(preferenceKey);
+      }
       const key = this.key();
       if (key !== this.identity) {
         this.identity = key;
@@ -164,7 +208,13 @@ define(
       const track_id = String(this.attrs.media_content_id);
       this.perform(
         async (current) => {
-          if (!this.native) return this.hass.callWS({ type: 'zvuk/current', player: this.id, lyrics: true });
+          if (!this.native)
+            return this.hass.callWS({
+              type: 'zvuk/current',
+              player: this.id,
+              lyrics: true,
+              ...this.lyricOptions,
+            });
           const target = await destination(this.hass, this.id);
           if (current()) return this.hass.callWS({ type: 'sboom/lyrics', ...target, track_id });
         },
@@ -174,12 +224,68 @@ define(
         },
       );
     }
+    syncLyrics = (event) => {
+      const key = event.type === 'storage' ? event.key : event.detail;
+      if (this.preferenceKey && (key === null || key === this.preferenceKey))
+        this.lyricOptions = lyricPreferences(this.preferenceKey);
+    };
+    changeLyrics(option, enabled) {
+      if (!this.preferenceKey || this.identity !== this.key()) return;
+      const options = { ...this.lyricOptions };
+      if (enabled) options[option] = true;
+      else delete options[option];
+      this.lyricOptions = options;
+      try {
+        localStorage.setItem(this.preferenceKey, JSON.stringify(options));
+        window.dispatchEvent(new CustomEvent('sberstack-lyrics-change', { detail: this.preferenceKey }));
+      } catch {
+        // Keep this choice only in the open card.
+      }
+    }
+    lyricSettings() {
+      if (this.native || !this.hass.user?.id || !isZvukStream(this.attrs.media_content_id)) return nothing;
+      return html`<details class="lyric-options">
+        <summary>${this.t('Настройки караоке', 'Karaoke settings')}</summary>
+        <label
+          ><input
+            type="checkbox"
+            aria-describedby="lrclib-consent"
+            .checked=${!!this.lyricOptions?.fallback}
+            @change=${(e) => this.changeLyrics('fallback', e.target.checked)}
+          />${this.t('Искать текст в LRCLIB', 'Look up lyrics on LRCLIB')}</label
+        >
+        <small id="lrclib-consent"
+          >${this.t(
+            'Если нет синхронного текста, в LRCLIB отправятся название трека, исполнитель, альбом и длительность.',
+            'If timed lyrics are missing, the track title, artist, album and duration will be sent to LRCLIB.',
+          )}</small
+        >
+        <label
+          ><input
+            type="checkbox"
+            .checked=${!!this.lyricOptions?.estimated}
+            @change=${(e) => this.changeLyrics('estimated', e.target.checked)}
+          />${this.t('Приблизительно подсвечивать слова', 'Estimate word timing')}</label
+        >
+      </details>`;
+    }
     karaoke() {
       const lines = this.lyrics?.lines ?? [];
       const offset = Number(this.lyrics?.offset) || 0;
       const time = position(this.state) + offset;
       const active = lines.findLastIndex((l) => Number.isFinite(l.start) && l.start <= time);
       return html`<b>${this.attrs.media_title}</b><small>${this.attrs.friendly_name}</small>
+        ${this.lyricSettings()}
+        ${
+          this.lyrics?.source === 'LRCLIB'
+            ? html`<small>${this.t('Источник · LRCLIB', 'Source · LRCLIB')}</small>`
+            : nothing
+        }
+        ${
+          lines.some((line) => line.timing === 'estimated')
+            ? html`<small>${this.t('Время слов приблизительное', 'Estimated word timing')}</small>`
+            : nothing
+        }
         ${!lines.length && !this.busy && !this.error ? this.t('Текст недоступен', 'Lyrics unavailable') : nothing}
         <div class="verses">
           ${lines.map((l, i) => {

@@ -35,7 +35,7 @@ export function rememberOutput(hass, id, memory = outputMemory(hass)) {
 
 // Keep navigation descriptors only. Never persist a stream, profile or service payload.
 const sections = {
-  catalog: ['discover', 'search', 'release', 'artist', 'playlist'],
+  catalog: ['grid', 'related', 'discover', 'search', 'release', 'artist', 'playlist'],
   library: [
     'recommendations',
     'playlists',
@@ -51,7 +51,7 @@ const sections = {
   history: ['played', 'launches', 'profile'],
   spoken: ['book', 'podcast'],
   queue: ['queue'],
-  radio: ['wave', 'personal', 'track', 'artist'],
+  radio: ['atlas', 'gigamix', 'wave', 'personal', 'track', 'artist'],
   tools: ['favorites'],
 };
 const digits = (id) => (/^[1-9]\d{0,19}$/.test(id) ? String(id) : '');
@@ -65,7 +65,10 @@ function clean(source) {
     return null;
   const { section, kind } = source;
   const title = caption(source.title),
-    id = digits(source.id),
+    id =
+      kind === 'grid' && /^(?:main|new|genres|editorial|radio|[a-z0-9_]{1,48}_grid)$/.test(source.id)
+        ? source.id
+        : digits(source.id),
     query = caption(source.query),
     track = digits(source.track);
   if (
@@ -83,6 +86,38 @@ function clean(source) {
       if (Number.isFinite(source[k]) && source[k] >= 0 && source[k] <= 1) row[k] = source[k];
   return row;
 }
+export function queueOrigin(source) {
+  if (!source || typeof source.kind !== 'string') return null;
+  const { kind, id, title } = source;
+  if (kind === 'grid' && !/^(?:main|new|genres|editorial|radio|[a-z0-9_]{1,48}_grid)$/.test(id)) return null;
+  if (kind === 'related' && !digits(id)) return null;
+  const section = Object.keys(sections).find((key) => sections[key].includes(kind));
+  if (!section || section === 'queue') return null;
+  return clean({
+    kind,
+    id,
+    title,
+    section,
+    query: kind === 'search' && title?.startsWith('Поиск · ') ? title.slice(8) : '',
+  });
+}
+
+export function queueSource(source) {
+  if (!source || !/^[a-z][a-z0-9_]{0,31}$/.test(source.kind)) return {};
+  const title = caption(source.title);
+  const id =
+    typeof source.id === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(source.id)
+      ? source.id
+      : digits(source.id);
+  return {
+    source: {
+      kind: source.kind,
+      ...(title && !/[\r\n]/.test(title) ? { title } : {}),
+      ...(id ? { id } : {}),
+    },
+  };
+}
+
 function historyKey(hass, entity) {
   const user = hass?.user?.id;
   return user && valid(entity) ? 'sberstack.sources.' + user + '.' + entity : '';

@@ -5,7 +5,7 @@ const { html, css, base, controls, define, LitElement, nothing, icon, brand, for
 const { tr, choices, outputs, outputGroups, playbackFor, availablePlayer, isZvukStream } = await import(
   './card-config.js' + q
 );
-const { outputMemory, sources, recordSource } = await import('./outputs.js' + q);
+const { outputMemory, sources, recordSource, queueSource, queueOrigin } = await import('./outputs.js' + q);
 const { modulesFor } = await import('./model.js' + q);
 const { speakerOrder } = await import('./sound/music.js' + q);
 const { destination } = await import('./music.js' + q);
@@ -77,6 +77,8 @@ define(
       disabled: { type: Boolean },
       selectable: { type: Boolean },
       origin: { state: true },
+      saved: { state: true },
+      restoring: { state: true },
       playing: { state: true },
       remaining: { state: true },
       resume: { state: true },
@@ -156,6 +158,8 @@ define(
       super.disconnectedCallback();
     }
     release() {
+      this.saved = null;
+      this.restoring = false;
       this.owner = null;
       this.playing = null;
       this.identifiedStream = null;
@@ -181,7 +185,11 @@ define(
         id = this.entity,
         key = this.key;
       this.owner = { key, connection: h.connection };
-      if (!playbackFor(h, id, this.providers).local) return;
+      const caps = playbackFor(h, id, this.providers);
+      if (!caps.local) {
+        if (caps.playable && this.providers.zvuk && this.mode !== 'music') this.readSaved(this.owner, id);
+        return;
+      }
       const owner = this.owner;
       const live = () =>
         this.isConnected &&
@@ -293,6 +301,7 @@ define(
           : null;
       if (this.identifiedStream === stream) return;
       this.identifiedStream = stream;
+      if (stream) this.saved = null;
       this.playing = null;
       // A standalone catalogue has no deck to identify the stream.
       if (this.mode === 'music' && stream) {
@@ -302,7 +311,12 @@ define(
           .callWS({ type: 'zvuk/current', player })
           .then((track) => {
             if (this.owner === owner && this.identifiedStream === stream && track?.track_id)
-              this.playing = { id: String(track.track_id), index: track.index };
+              this.playing = {
+                id: String(track.track_id),
+                index: track.index,
+                entryId: track.entry_id,
+                source: track.source,
+              };
           })
           .catch(() => {});
       }
@@ -511,7 +525,7 @@ define(
       const owner = this.owner,
         player = this.entity,
         h = this.hass,
-        origin = this.origin;
+        origin = this.currentOrigin();
       const valid = () =>
         this.isConnected &&
         this.owner === owner &&
@@ -529,6 +543,10 @@ define(
             if (!valid()) return;
             if (latest.join(',') !== this.remaining.join(',')) throw { code: 'speaker_order_changed' };
             command.track_ids = latest;
+            Object.assign(
+              command,
+              queueSource(origin || { kind: 'sboom', title: this.t('Очередь колонки', 'Speaker queue') }),
+            );
           }
         } else {
           const status = await h.callWS({ type: 'zvuk/queue', action: 'status', player });
@@ -677,8 +695,88 @@ define(
       if (entity === this.entity)
         this.renderRoot.querySelector('.right')?.scrollIntoView({ block: 'nearest' });
     }
+    async readSaved(owner, player) {
+      if (!['idle', 'standby', 'off', 'paused'].includes(this.hass.states?.[player]?.state)) return;
+      try {
+        const result = await this.hass.callWS({ type: 'zvuk/recovery', player });
+        if (
+          this.owner === owner &&
+          player === this.entity &&
+          result?.restorable &&
+          result.revision &&
+          !this.identifiedStream
+        )
+          this.saved = result;
+      } catch {
+        /* A guest without a stored session can still browse. */
+      }
+    }
+    async recover(action) {
+      const owner = this.owner,
+        saved = this.saved,
+        player = this.entity;
+      if (!saved || this.restoring || this.disabled) return;
+      this.restoring = true;
+      try {
+        await this.hass.callWS({ type: 'zvuk/queue', action, player, revision: saved.revision });
+        if (this.owner === owner) {
+          if (action === 'restore') this.origin = this.currentOrigin();
+          this.saved = null;
+        }
+      } catch {
+        if (this.owner === owner) {
+          this.notify({
+            type: 'error',
+            message: this.t(
+              'Не удалось восстановить сеанс. Проверьте плеер и профиль Zvuk.',
+              'Check your player and Zvuk profile.',
+            ),
+          });
+          this.saved = null;
+          this.readSaved(owner, player);
+        }
+      } finally {
+        if (this.owner === owner) this.restoring = false;
+      }
+    }
+    recovery() {
+      const saved = this.saved,
+        state = this.hass?.states?.[this.entity];
+      if (!saved || !['idle', 'standby', 'off', 'paused'].includes(state?.state)) return nothing;
+      const title = saved.source?.title || this.t('Трек', 'Track') + ' ' + (saved.index + 1);
+      const position =
+        saved.position && !(state.attributes.supported_features & 2)
+          ? this.t('с начала', 'from start')
+          : formatPosition(saved.position);
+      const close = this.t('Забыть сохранённое воспроизведение', 'Forget saved playback');
+      return html`<div class="recovery">
+        <button
+          class="return-source"
+          ?disabled=${this.restoring || this.disabled}
+          @click=${() => this.recover('restore')}
+        >
+          ${this.t('Продолжить', 'Resume')} · <strong>${title}</strong> · ${position}</button
+        ><button
+          ?disabled=${this.restoring || this.disabled}
+          title=${close}
+          aria-label=${close}
+          @click=${() => this.recover('clear')}
+        >
+          ${icon('close')}
+        </button>
+      </div>`;
+    }
+    currentOrigin() {
+      const src = queueOrigin(this.playing?.source || this.saved?.source);
+      if (
+        !src ||
+        (this.origin?.kind === src.kind && this.origin.id === src.id && this.origin.title === src.title)
+      )
+        return this.origin || src;
+      return src;
+    }
     sourceLink() {
-      const src = this.origin;
+      const src = this.currentOrigin();
       if (
         this.full &&
         src?.section === 'queue' &&
@@ -776,7 +874,10 @@ define(
       return html`<div
         class=${this.full ? 'scene' : 'inline'}
         @play-origin=${(e) => {
-          if (e.detail.entity === this.entity) this.origin = e.detail.source;
+          if (e.detail.entity === this.entity) {
+            this.origin = e.detail.source;
+            this.saved = null;
+          }
         }}
         @toast=${(e) => this.notify(e.detail)}
       >
@@ -795,7 +896,7 @@ define(
                 }}
               >
                 <div slot=${this.section} class="surface">
-                  <section class="left">${this.deck()}${this.sourceLink()}</section>
+                  <section class="left">${this.deck()}${this.recovery()}${this.sourceLink()}</section>
                   <section class="right">
                     <div ?hidden=${this.section !== 'catalog'}>${this.catalogue()}</div>
                     ${this.detail()}
@@ -804,7 +905,7 @@ define(
               </sberstack-tabs>`
             : this.mode === 'music'
               ? this.catalogue()
-              : this.deck()
+              : html`${this.deck()}${this.recovery()}`
         }
         ${this.transferMenu()}
         <sberstack-toast></sberstack-toast>

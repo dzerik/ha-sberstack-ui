@@ -1,9 +1,12 @@
 await import('./menu.js' + new URL(import.meta.url).search);
 const v = new URL(import.meta.url).search;
-const { html, css, base, controls, define, LitElement, nothing } = await import('../ui.js' + v);
+const { html, css, formatPosition, base, controls, define, LitElement, nothing } = await import(
+  '../ui.js' + v
+);
 const { destination } = await import('../music.js' + v);
 const { playbackFor } = await import('../card-config.js' + v);
-const { recordSource, sources } = await import('../outputs.js' + v);
+const { personal, suggestions, recommendationStyles } = await import('./recommendations.js' + v);
+const { recordSource, sources, queueSource } = await import('../outputs.js' + v);
 const { musicItem, sequenceFrom, playZvukTrack, isCurrent } = await import('./music.js' + v);
 await Promise.all(
   ['../kit', './account', './actions', './tools', './history', './tile', './track-row', './zvuk-actions'].map(
@@ -20,6 +23,10 @@ const kinds = {
   items: ['Выпуски и главы', 'episode'],
 };
 const errors = {
+  atlas_unavailable: 'Атлас вкуса пока недоступен для этого профиля.',
+  resume_unconfirmed: 'Плеер не подтвердил перемотку. Проверьте позицию главы.',
+  invalid_wave: 'Проверьте параметры потока.',
+  invalid_prompt: 'Проверьте описание ГигаМикса.',
   not_connected: 'Подключите профиль Zvuk в «Библиотеке».',
   expired: 'Обновите профиль в «Библиотеке».',
   unauthorized: 'Нет доступа к плееру.',
@@ -49,10 +56,12 @@ class Library extends LitElement {
     selected: { state: true },
     query: { state: true },
     transcode: { state: true },
+    mix: { state: true },
   };
   static styles = [
     base,
     controls,
+    recommendationStyles,
     css`
       :host {
         container-type: inline-size;
@@ -184,11 +193,21 @@ class Library extends LitElement {
     const owner = this.hass.user?.id,
       keep =
         this.owner === owner && this.last === this.section && this.modules.zvuk && this.section === 'spoken';
+    if (this.owner !== owner) {
+      this.renderRoot
+        ?.querySelectorAll('.suggest input,.settings input,.settings select,.genres input')
+        .forEach((field) => {
+          if (field.type === 'checkbox') field.checked = false;
+          else if (field.type === 'range') field.value = '0.5';
+          else field.value = '';
+        });
+    }
     this.owner = owner;
     this.last = this.section;
     this.key = this.scope;
     this.ticket = null;
     if (!keep) {
+      this.mix = null;
       this.query = '';
       this.data = null;
       this.pages = [];
@@ -284,6 +303,13 @@ class Library extends LitElement {
   }
   init() {
     const s = this.section;
+    if (s === 'radio' && this.output && !this.native && !this.resume?.ids?.length)
+      return this.run(async (w) => {
+        const state = await w(
+          this.ws('zvuk/queue', { action: 'status', player: this.entity }).catch(() => null),
+        );
+        if (state?.personal && !state.restorable) this.queue = state;
+      });
     if (s === 'library') {
       if (this.resume?.id && ['podcast', 'artist', 'release', 'playlist'].includes(this.resume.kind)) return;
       return this.fetchAccount();
@@ -338,7 +364,15 @@ class Library extends LitElement {
   origin() {
     const parent = this.data?.parent;
     if (parent) return { section: this.section, kind: parent.type, id: parent.id, title: parent.title };
-    if (this.section === 'radio') return this.resume;
+    if (this.section === 'radio')
+      return this.mix
+        ? {
+            section: 'radio',
+            kind: this.mix.kind,
+            title: this.mix.title,
+            ids: this.data?.tracks?.map((t) => t.id),
+          }
+        : this.resume;
     if (this.section === 'library') return this.renderRoot.querySelector('sberstack-sound-account')?.source;
     if (this.section === 'history')
       return (
@@ -367,6 +401,10 @@ class Library extends LitElement {
             player: this.entity,
             content_id: String(item.id),
             kind: item.type,
+            ...(item.type === 'chapter' && this.data?.parent?.type === 'book'
+              ? queueSource(this.origin())
+              : {}),
+            ...(item.resumeChapter ? { resume_chapter: true } : {}),
             transcode: !!this.transcode,
           }),
         );
@@ -387,6 +425,7 @@ class Library extends LitElement {
           this.native
             ? null
             : (item.sequence ?? sequenceFrom(this.data?.tracks, item, this.data?.playback_ids)),
+          queueSource(this.origin()),
         ),
       );
     }
@@ -416,7 +455,7 @@ class Library extends LitElement {
       const target = await this.resolve(wait);
       return wait(this.ws('sboom/radio', { action, ...target, ...params }));
     }
-    if (!['personal', 'start'].includes(action)) throw Error('SBoom only');
+    if (!['personal', 'start', 'configure'].includes(action)) throw Error('SBoom only');
     return wait(this.ws('zvuk/queue', { action, player: this.entity, ...params }));
   }
   async refreshQueue(wait) {
@@ -430,13 +469,17 @@ class Library extends LitElement {
   }
   action(action, params = {}) {
     this.run(async (wait) => {
-      const rev = this.queue?.revision;
+      const rev = this.native || action === 'configure' ? this.queue?.revision : null;
+      if (!this.native && action === 'start') Object.assign(params, queueSource(this.origin()));
+      if (!this.native && action === 'personal')
+        Object.assign(params, queueSource({ kind: 'personal', title: 'Мой поток' }));
       const extra = rev ? { revision: rev } : {};
       if (!this.native && this.transcode && ['start', 'personal'].includes(action)) extra.transcode = true;
       const result = await this.requestQueue(wait, action, { ...extra, ...params });
       if (result?.success === false) throw Error('play');
       const ids = result?.track_ids || result?.tracks?.map((t) => t.id ?? t.track_id);
-      if (action === 'personal')
+      if (action === 'configure' || (action === 'personal' && !this.native)) this.queue = result;
+      if (action === 'personal' || action === 'configure')
         recordSource(this, { section: 'radio', kind: 'personal', title: 'Мой поток', ids });
       else if (action === 'start' || action === 'select')
         recordSource(
@@ -502,31 +545,34 @@ class Library extends LitElement {
       }`;
   }
   renderRadio() {
-    return html`<label
-        >Настроение<input
-          type="range"
-          min="0"
-          max="1"
-          step=".05"
-          .value=${String(this.resume?.mood ?? 0.5)}
-          id="mood"
-      /></label>
-      <label
-        >Энергия<input
-          type="range"
-          min="0"
-          max="1"
-          step=".05"
-          .value=${String(this.resume?.energy ?? 0.5)}
-          id="energy"
-      /></label>
-      <label
-        >Популярность<select id="popularity">
-          <option value="">Любые треки</option>
-          <option value="1" ?selected=${this.resume?.popular === 1}>Хиты</option>
-          <option value="0" ?selected=${this.resume?.popular === 0}>Менее известные</option>
-        </select></label
-      >
+    const options = this.queue?.options || this.resume || {};
+    return html`<div class="settings">
+        <label
+          >Настроение<input
+            type="range"
+            min="0"
+            max="1"
+            step=".05"
+            .value=${String(options.mood ?? 0.5)}
+            id="mood"
+        /></label>
+        <label
+          >Энергия<input
+            type="range"
+            min="0"
+            max="1"
+            step=".05"
+            .value=${String(options.energy ?? 0.5)}
+            id="energy"
+        /></label>
+        <label
+          >Популярность<select id="popularity">
+            <option value="">Любые треки</option>
+            <option value="1" ?selected=${options.popular === 1}>Хиты</option>
+            <option value="0" ?selected=${options.popular === 0}>Менее известные</option>
+          </select></label
+        >
+      </div>
       <div class="row">
         <button
           class="primary"
@@ -544,6 +590,7 @@ class Library extends LitElement {
               const tracks = (await w(this.ws('zvuk/music', { action: 'radio', ...values }))).tracks;
               if (!tracks.length) throw Error('no tracks');
               await this.requestQueue(w, 'start', {
+                source: { kind: 'wave', title: 'Подбор' },
                 track_ids: tracks.map((t) => String(t.id)),
                 transcode: !!this.transcode,
               });
@@ -558,8 +605,10 @@ class Library extends LitElement {
           }}
         >
           Включить подбор</button
-        >${this.modules.zvuk ? html`<button ?disabled=${this.busy} @click=${() => this.action('personal')}>Мой поток</button>` : nothing}
-      </div>`;
+        >${this.modules.zvuk && this.native ? html`<button ?disabled=${this.busy} @click=${() => this.action('personal')}>Мой поток</button>` : nothing}
+      </div>
+      ${this.modules.zvuk && !this.native ? personal(this, options) : nothing}
+      ${this.modules.zvuk ? suggestions(this) : nothing}`;
   }
   renderProfile() {
     if (!this.account) return nothing;
@@ -664,6 +713,16 @@ class Library extends LitElement {
                 Назад</button
               ><sberstack-music-item .item=${p}></sberstack-music-item>
             </div>
+            ${
+              this.output && !this.native && p.type === 'book' && data.bookmark?.chapter_id
+                ? html`<button
+                    ?disabled=${this.busy}
+                    @click=${() => this.run((w) => this.start(w, { type: 'chapter', id: data.bookmark.chapter_id, resumeChapter: true }))}
+                  >
+                    Продолжить книгу · ${formatPosition(data.bookmark.position)}
+                  </button>`
+                : nothing
+            }
             ${this.output && data.tracks?.length ? html`<button class="primary" ?disabled=${this.busy} @click=${() => (this.native ? this.run((w) => this.start(w, { ...p, kind: p.type })) : this.action('start', { track_ids: data.tracks.map((t) => String(t.id)) }))}>${this.native ? 'Включить' : 'Включить загруженные треки · ' + data.tracks.length}</button>` : nothing}`
         : nothing
     }
@@ -843,7 +902,7 @@ class Library extends LitElement {
     if (s === 'queue') return this.renderQueue();
     if (s === 'radio')
       return html`${this.renderRadio()}${
-        this.resume?.ids?.length
+        !this.mix && this.resume?.ids?.length
           ? html`<h3>${this.resume.title}</h3>
               ${this.data?.tracks?.map((t) => this.row(t, 'track'))}`
           : nothing

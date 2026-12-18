@@ -29,6 +29,23 @@ function occurrenceIndex(from, index, to, id) {
   return to.findIndex((item) => key(item) === id && left-- === 0);
 }
 
+// Bind the server occurrence to the displayed row without serializing UI references.
+const sequences = new WeakMap(),
+  entries = new WeakMap();
+export function bindEntries(result, rows) {
+  if (!Array.isArray(rows) || !result?.entry_ids || !result.track_ids) return;
+  const byId = new Map();
+  result.track_ids.forEach((value, i) => {
+    const id = String(value);
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push(result.entry_ids[i]);
+  });
+  for (const row of rows) {
+    const key = byId.get(String(row.id ?? row.track_id))?.shift();
+    if (key) entries.set(row, key);
+  }
+}
+
 // Preserve the exact occurrence, even if a playlist repeats the same track.
 export function sequenceFrom(rows, selected, order) {
   const tracks = (rows || []).filter((t) => /^[1-9]\d{0,19}$/.test(t?.id ?? t?.track_id));
@@ -43,28 +60,46 @@ export function sequenceFrom(rows, selected, order) {
     // Disabled/removed entries can leave gaps in the catalogue page.
     const expected = String(selected.id ?? selected.track_id);
     const pos = occurrenceIndex(tracks, index, ids, expected);
-    if (pos >= 0) return { track_ids: ids, index: pos };
+    if (pos >= 0) {
+      const sequence = { track_ids: ids, index: pos };
+      sequences.set(sequence, tracks);
+      return sequence;
+    }
   }
   if (tracks.length < 2) return null;
   const start = tracks.length <= 2000 ? 0 : Math.min(index, tracks.length - 2000);
-  return {
+  const sequence = {
     track_ids: tracks.slice(start, start + 2000).map((t) => String(t.id ?? t.track_id)),
     index: index - start,
   };
+  sequences.set(sequence, tracks.slice(start, start + 2000));
+  return sequence;
 }
 
 export function isCurrent(current, row, rows, order) {
   if (!current || String(row.id ?? row.track_id) !== current.id) return false;
+  if (current.entryId && rows?.some((item) => entries.get(item) === current.entryId))
+    return entries.get(row) === current.entryId;
   if (rows && order && Number.isInteger(current.index) && String(order[current.index]) === current.id)
     return rows[occurrenceIndex(order, current.index, rows, current.id)] === row;
   const entry = rows?.[current.index];
-  return !entry || String(entry.id ?? entry.track_id) !== current.id || entry === row;
+  if (entry && String(entry.id ?? entry.track_id) === current.id) return entry === row;
+  return !rows || rows.find((t) => String(t.id ?? t.track_id) === current.id) === row;
 }
 
-export function playZvukTrack(hass, player, id, transcode, sequence) {
+export async function playZvukTrack(hass, player, id, transcode, sequence, origin = {}) {
   const extra = transcode ? { transcode: true } : {};
   if (sequence && sequence.track_ids[sequence.index] === id) {
-    return hass.callWS({ type: 'zvuk/queue', action: 'start', player, ...sequence, ...extra });
+    const result = await hass.callWS({
+      type: 'zvuk/queue',
+      action: 'start',
+      player,
+      ...sequence,
+      ...extra,
+      ...origin,
+    });
+    bindEntries(result, sequences.get(sequence));
+    return result;
   }
   return hass.callService('zvuk', 'play_track', { player, track_id: id, ...extra });
 }

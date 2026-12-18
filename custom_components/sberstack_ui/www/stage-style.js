@@ -131,6 +131,23 @@ export const style = css`
     outline: 2px solid var(--_accent);
     outline-offset: 2px;
   }
+  .recovery {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .recovery button.return-source {
+    color: var(--_accent);
+    min-width: 0;
+  }
+  .recovery button:last-child {
+    width: 36px;
+    height: 36px;
+    padding: 8px;
+    flex-shrink: 0;
+  }
   .return-source {
     width: 100%;
     text-align: left;

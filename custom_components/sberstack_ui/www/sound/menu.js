@@ -13,6 +13,7 @@ class MusicMenu extends LitElement {
     play: { attribute: false },
     openItem: { attribute: false },
     enqueue: { attribute: false },
+    related: { attribute: false },
     adding: { state: true },
   };
   connectedCallback() {
@@ -79,9 +80,9 @@ class MusicMenu extends LitElement {
       class="track-menu"
       aria-label=${'Действия · ' + item.title}
       @toggle=${(e) => {
-         if (e.newState === 'closed' && e.target.isConnected && !e.target.matches(':popover-open'))
-           this.close();
-       }}
+        if (e.newState === 'closed' && e.target.isConnected && !e.target.matches(':popover-open'))
+          this.close();
+      }}
     >
       <header>
         <sberstack-music-item .item=${item}></sberstack-music-item>
@@ -90,52 +91,53 @@ class MusicMenu extends LitElement {
         </button>
       </header>
       ${
-       this.adding && connected
-         ? html`<sberstack-sound-account
-             .hass=${this.hass}
-             .account=${this.account}
-             .addTrackId=${item.id}
-             @sberstack-sound-account-changed=${this.close}
-             @sberstack-sound-account-add-done=${(e) => {
-         if (e.detail?.added)
-           this.dispatchEvent(
-             new CustomEvent('toast', {
-               detail: { message: 'Трек добавлен в плейлист', type: 'success' },
-               bubbles: true,
-               composed: true,
-             }),
-           );
-         this.close();
-       }}
-           ></sberstack-sound-account>`
-         : html`
-             ${track ? this.command('Слушать', 'M7 4v16l13-8Z', this.play) : this.command('Открыть', 'M8 5l7 7-7 7', this.openItem)}
-             ${track && this.enqueue ? this.command('В очередь', 'M3 5h14M3 10h10M3 15h7m7-3v9m-4-4h8', this.enqueue) : nothing}
-             ${
-        connected
-          ? html`<sberstack-sound-zvuk-actions
-                compact
-                .hass=${this.hass}
-                .account=${this.account}
-                .item=${item}
-              ></sberstack-sound-zvuk-actions>
+        this.adding && connected
+          ? html`<sberstack-sound-account
+              .hass=${this.hass}
+              .account=${this.account}
+              .addTrackId=${item.id}
+              @sberstack-sound-account-changed=${this.close}
+              @sberstack-sound-account-add-done=${(e) => {
+                if (e.detail?.added)
+                  this.dispatchEvent(
+                    new CustomEvent('toast', {
+                      detail: { message: 'Трек добавлен в плейлист', type: 'success' },
+                      bubbles: true,
+                      composed: true,
+                    }),
+                  );
+                this.close();
+              }}
+            ></sberstack-sound-account>`
+          : html`
+              ${track ? this.command('Слушать', 'M7 4v16l13-8Z', this.play) : this.command('Открыть', 'M8 5l7 7-7 7', this.openItem)}
+              ${track && this.related ? this.command('Похожие треки', 'M3 9v6m4-10v14M11 3v18m4-13v8m4-10v12', this.related) : nothing}
+              ${track && this.enqueue ? this.command('В очередь', 'M3 5h14M3 10h10M3 15h7m7-3v9m-4-4h8', this.enqueue) : nothing}
               ${
-          track
-            ? html`<button
-                @click=${async () => {
-                  this.adding = true;
-                  await this.updateComplete;
-                  this.renderRoot.querySelector('.close')?.focus({ preventScroll: true });
-                }}
-              >
-                ${icon('playlist', 'M3 5h14M3 10h10M3 15h7m7-3v9m-4-4h8')}В плейлист
-              </button>`
-            : nothing
-        }`
-          : html`<small>Подключите профиль Zvuk в «Библиотеке»</small>`
+                connected
+                  ? html`<sberstack-sound-zvuk-actions
+                        compact
+                        .hass=${this.hass}
+                        .account=${this.account}
+                        .item=${item}
+                      ></sberstack-sound-zvuk-actions>
+                      ${
+                        track
+                          ? html`<button
+                              @click=${async () => {
+                                this.adding = true;
+                                await this.updateComplete;
+                                this.renderRoot.querySelector('.close')?.focus({ preventScroll: true });
+                              }}
+                            >
+                              ${icon('playlist', 'M3 5h14M3 10h10M3 15h7m7-3v9m-4-4h8')}В плейлист
+                            </button>`
+                          : nothing
+                      }`
+                  : html`<small>Подключите профиль Zvuk в «Библиотеке»</small>`
+              }
+            `
       }
-           `
-     }
     </div>`;
   }
   static styles = [
