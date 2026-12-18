@@ -83,6 +83,15 @@ class AutomationEditor extends LitElement {
     };
   }
   set(patch) {
+    if (
+      this.snapshotSeq === this.seq &&
+      ['items', 'player', 'lookup', 'manual', 'query', 'category', 'parent', 'source'].some(
+        (key) => Object.hasOwn(patch, key) && patch[key] !== this.state[key],
+      )
+    ) {
+      this.seq++;
+      this.busy = false;
+    }
     this.state = { ...this.state, ...patch };
   }
   get native() {
@@ -174,7 +183,7 @@ class AutomationEditor extends LitElement {
         if (seq !== this.seq || !this.isConnected) return;
         this.rows = [...this.rows, ...page.items];
         this.next = page.next > offset ? page.next : null;
-        if (!this.rows.length) this.note = 'В этом разделе ничего не найдено';
+        if (!this.rows.length && !this.next) this.note = 'В этом разделе ничего не найдено';
       } catch {
         if (seq === this.seq) this.note = 'Раздел недоступен. Проверьте подключение профиля Zvuk.';
       } finally {
@@ -342,14 +351,19 @@ class AutomationEditor extends LitElement {
     clearTimeout(this.timer);
     this.busy = true;
     this.note = '';
+    this.snapshotSeq = seq;
     try {
       const ids = await snapshot(this.hass, key, id);
       if (seq !== this.seq || !this.isConnected) return;
       if (!ids?.length || !ids.every((v) => digits.test(v))) throw Error();
       this.reset('tracks');
       this.set({ manual: ids.join(', ') });
-    } catch {
-      if (seq === this.seq) this.note = 'Не удалось получить список треков.';
+    } catch (error) {
+      if (seq === this.seq)
+        this.note =
+          error.message === 'not_music'
+            ? 'Выберите плеер с музыкальным списком. Для книг и подкастов используйте отдельный источник.'
+            : 'Не удалось получить список треков.';
     } finally {
       if (seq === this.seq) this.busy = false;
     }
@@ -415,7 +429,7 @@ class AutomationEditor extends LitElement {
         : nothing
     }
     ${
-      rows.length
+      rows.length || this.next
         ? html`<div class="results">
             ${rows.map(
               (item) =>

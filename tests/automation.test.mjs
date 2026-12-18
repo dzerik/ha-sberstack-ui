@@ -125,6 +125,57 @@ test('real sources, several genres, output restrictions, no service call', async
   assert.equal(await page.locator('pre').count(), 0);
   assert.deepEqual(errors, []);
 });
+test('speech and unknown queue kinds never become music IDs', async () => {
+  const { snapshot } = await import('../custom_components/sberstack_ui/www/sound/automation-catalogue.js');
+  const ws = (kind) => ({ callWS: async () => ({ track_ids: ['42'], media_kind: kind }) });
+  for (const kind of ['chapter', 'episode', undefined])
+    await assert.rejects(snapshot(ws(kind), 'queue', 'media_player.kitchen'));
+  assert.deepEqual(await snapshot(ws('track'), 'queue', 'media_player.kitchen'), ['42']);
+});
+test('empty first page offers the next offset', async (t) => {
+  const { page, errors } = await launch(t);
+  await page.evaluate(() => {
+    window.el.hass = {
+      ...window.el.hass,
+      callWS: async (m) =>
+        m.offset ? { items: [{ id: '42', title: 'Эпизод' }] } : { items: [], next_offset: 48 },
+    };
+    window.el.reset('episode');
+    window.el.choose({ kind: 'podcast', id: '8', title: 'Серия' });
+  });
+  await page.getByText('Ещё', { exact: true }).click();
+  await page.getByText('Эпизод', { exact: true }).first().click();
+  assert.match(await page.locator('pre').innerText(), /42/);
+  assert.deepEqual(errors, []);
+});
+test('a late queue snapshot cannot replace a manual list or follow an output change', async (t) => {
+  const { page, errors } = await launch(t);
+  await page.evaluate(() => {
+    const el = window.el;
+    el.hass = {
+      ...el.hass,
+      entities: { ...el.hass.entities, 'media_player.room': { platform: 'cast' } },
+      states: {
+        ...el.hass.states,
+        'media_player.room': { ...el.hass.states['media_player.kitchen'], entity_id: 'media_player.room' },
+      },
+      callWS: () =>
+        new Promise((resolve) => {
+          window.complete = () => resolve({ track_ids: ['999'] });
+        }),
+    };
+  });
+  await page.locator('#source').selectOption('tracks');
+  await page.getByText('Текущий список', { exact: true }).click();
+  await page.locator('#player').selectOption('media_player.room');
+  await page.evaluate(() => window.complete());
+  assert.equal(await page.locator('textarea').inputValue(), '');
+  await page.getByText('Текущий список', { exact: true }).click();
+  await page.locator('textarea').fill('12, 12, 13');
+  await page.evaluate(() => window.complete());
+  assert.equal(await page.locator('textarea').inputValue(), '12, 12, 13');
+  assert.deepEqual(errors, []);
+});
 test('keep age restriction when changing source or target', async (t) => {
   const { page, errors } = await launch(t, 375);
   await page.locator('#policy').selectOption('kids');

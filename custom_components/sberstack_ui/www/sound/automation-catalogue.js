@@ -78,8 +78,11 @@ export async function catalogue(hass, kind, query, category, parent, offset = 0)
 
 export async function snapshot(hass, source, id) {
   const ids = [];
-  if (source === 'queue')
-    return (await hass.callWS({ type: 'zvuk/queue', action: 'status', player: id })).track_ids;
+  if (source === 'queue') {
+    const current = await hass.callWS({ type: 'zvuk/queue', action: 'status', player: id });
+    if (current.media_kind !== 'track') throw Error('not_music');
+    return current.track_ids;
+  }
   if (source === 'favorites' || source === 'history') {
     const status = await hass.callWS({ type: 'zvuk/account', action: 'status' });
     if (!status.connected || status.expired) throw Error();

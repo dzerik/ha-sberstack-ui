@@ -8,5 +8,5 @@
   "issue_tracker": "https://github.com/dzerik/ha-sberstack-ui/issues",
   "integration_type": "service",
   "single_config_entry": true,
-  "version": "1.7.0b1"
+  "version": "1.7.0b2"
 }
