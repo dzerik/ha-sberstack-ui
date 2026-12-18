@@ -260,6 +260,9 @@ export const style = css`
     font-size: 14px;
     font-weight: 600;
   }
+  .bar .send[data-inactive]:not(:hover, :focus-visible) {
+    opacity: 0.78;
+  }
   @container (width < 630px) {
     .bar .provider {
       display: none;

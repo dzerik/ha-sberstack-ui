@@ -1,3 +1,5 @@
+const { tr, isZvukStream } = await import('../card-config.js' + new URL(import.meta.url).search);
+
 // Home Assistant MediaPlayerEntityFeature and the corresponding service contracts.
 const services = {
   play: [16384, 'media_play'],
@@ -97,10 +99,23 @@ export function playback(deck) {
   const control = stereo?.control_track_id;
   const trackId = control && control === String(track?.track_id) ? control : null;
   const full = !!target && (!pair || (stereo?.shared_volume && control !== undefined));
+  const zvukStream = !target && isZvukStream(a.media_content_id);
   const can = (action) => {
     if (!connected) return false;
     if (action === 'volume' && !Number.isFinite(state.state?.volume_percent)) return false;
     if (action === 'seek' && !(track?.duration_sec > 0)) return false;
+    if (
+      !target &&
+      hass.entities?.[entity]?.platform === 'yandex_station' &&
+      !a.media_content_id &&
+      ['prev', 'next', 'shuffle', 'repeat'].includes(action)
+    )
+      return false;
+    if (zvukStream) {
+      if (['prev', 'next'].includes(action))
+        return !!deck.modules?.zvuk && ['playing', 'paused'].includes(player.state);
+      if (['shuffle', 'repeat'].includes(action)) return false;
+    }
     if (!target) return Boolean(a.supported_features & services[action]?.[0]);
     if (action === 'play') return !stereo?.stereo_playback_blocked;
     if (!pair || action === 'pause') return true;
@@ -118,13 +133,49 @@ export function playback(deck) {
     full,
     can,
     trackId,
+    zvukStream,
     name: a.friendly_name || entity,
     cover: coverURL(track?.cover_url || a.entity_picture),
   };
 }
 
-export async function send(hass, current, action, value) {
+// A Station's native skip can switch from the external stream to Yandex Music.
+// Require the exact playing list item, including its index for duplicate tracks.
+async function skipStream(hass, player, action, stillCurrent) {
+  const [list, song] = await Promise.all([
+    hass.callWS({ type: 'zvuk/queue', action: 'status', player }),
+    hass.callWS({ type: 'zvuk/current', player }),
+  ]);
+  if (!stillCurrent()) return;
+  const index = list?.index;
+  if (
+    !list?.revision ||
+    !Number.isInteger(index) ||
+    !Array.isArray(list.track_ids) ||
+    !song?.track_id ||
+    song.index !== index ||
+    list.track_ids[index] !== song.track_id
+  ) {
+    throw new Error(
+      tr(hass, 'У трека нет активного списка Zvuk.', 'There is no active Zvuk list for this track.'),
+    );
+  }
+  if (action === 'prev' && index === 0)
+    throw new Error(tr(hass, 'Это первый трек в списке.', 'This is the first track in the list.'));
+  if (action === 'next' && !list.personal && index + 1 >= list.track_ids.length)
+    throw new Error(tr(hass, 'Это последний трек в списке.', 'This is the last track in the list.'));
+  await hass.callWS({
+    type: 'zvuk/queue',
+    action: action === 'prev' ? 'previous' : 'next',
+    player,
+    revision: list.revision,
+  });
+}
+
+export async function send(hass, current, action, value, stillCurrent) {
   if (!current.can(action)) return;
+  if (current.zvukStream && ['prev', 'next'].includes(action))
+    return skipStream(hass, current.entity, action, stillCurrent);
   if (!current.target) {
     const [, service, data] = services[action];
     await hass.callService('media_player', service, { entity_id: current.entity, ...data?.(value) });

@@ -1,7 +1,7 @@
 const q = new URL(import.meta.url).search;
 const { html, css, base, controls, define, LitElement, nothing, icon } = await import('./ui.js' + q);
 const { styles } = await import('./music-style.js' + q);
-const { tr, issue } = await import('./card-config.js' + q);
+const { tr, issue, isZvukStream } = await import('./card-config.js' + q);
 const { modulesFor } = await import('./model.js' + q);
 await import('./sound/hardware.js' + q);
 const features = {
@@ -93,7 +93,7 @@ define(
         if (
           this.kind === 'lyrics' &&
           this.attrs.media_content_id &&
-          (this.native || /\/api\/zvuk\/stream\.mp3(?:[?#]|$)/.test(this.attrs.media_content_id))
+          (this.native || isZvukStream(this.attrs.media_content_id))
         )
           this.loadLyrics();
       }

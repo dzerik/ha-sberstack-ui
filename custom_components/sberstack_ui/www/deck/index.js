@@ -192,7 +192,15 @@ class Deck extends LitElement {
       return;
     const active = () => this.isConnected && playback(this)?.key === current.key;
     try {
-      await send(this.hass, current, action, value);
+      await send(this.hass, current, action, value, () => {
+        const latest = playback(this);
+        return (
+          this.isConnected &&
+          latest?.key === current.key &&
+          latest.can(action) &&
+          latest.track?.track_id === current.track?.track_id
+        );
+      });
       if (!active()) return;
       if (current.target)
         this.dispatchEvent(new CustomEvent('command-done', { bubbles: true, composed: true }));

@@ -344,7 +344,17 @@ class DeckNowPlaying extends LitElement {
     const subline = this._artistLine(track);
     const source = this._sourceLabel(track);
     const dur = this._duration;
-    const pos = this.shownPosition;
+    // The Station may report a fractional rollback at EOF. Round only the
+    // displayed clock for this stream, keeping actual seek and transfer times.
+    const raw = this.shownPosition;
+    const pos =
+      !this._dragging &&
+      this.state?.zvukStream &&
+      this.hass?.entities?.[this.state.entity]?.platform === 'yandex_station' &&
+      dur > 1 &&
+      raw > dur - 1
+        ? dur
+        : raw;
     const pct = dur ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
 
     return html`

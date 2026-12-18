@@ -444,7 +444,7 @@ class DeckControls extends LitElement {
 
       ${
         !full
-          ? this.zvuk && !target && /\/api\/zvuk\/stream\.mp3(?:[?#]|$)/.test(this._track?.track_id)
+          ? this.zvuk && this.state.zvukStream
             ? html`<sberstack-sound-zvuk-actions
                 .hass=${this.hass}
                 .player=${this.state.entity}

@@ -868,3 +868,93 @@ test('Возврат к воспроизводимому избранному о
   await p.locator('sberstack-sound-account .open[aria-current=true]').getByText('Музыка 52').waitFor();
   assert.equal(await p.evaluate(() => calls.filter((m) => m.action === 'start').length), 1);
 });
+
+test('transfer stays discoverable on a native Alice track and explains why it cannot move', async (t) => {
+  const p = await boot(t);
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await p.evaluate(() => {
+    entity(
+      'media_player.max',
+      'Алиса',
+      'yandex_station',
+      {
+        supported_features: 516031,
+        media_position: 19,
+        media_content_id: '39872274',
+        media_title: 'Creep',
+      },
+      'playing',
+    );
+    panel.hass = { ...ha };
+  });
+  const move = p.getByRole('button', { name: 'Передать', exact: true });
+  await move.click({ timeout: 1800 });
+  await p.getByText(/запустите трек из каталога Zvuk/i).waitFor({ timeout: 1500 });
+  assert.equal(await p.getByRole('dialog').count(), 0);
+  await p.evaluate(() => {
+    ha.states['media_player.max'].attributes.media_content_id = '/api/zvuk/stream.mp3?demo=1';
+    ha.states['media_player.max'].state = 'paused';
+    panel.hass = { ...ha };
+  });
+  await move.click();
+  await p.getByText(/возобновите воспроизведение/i).waitFor({ timeout: 1500 });
+  assert.deepEqual(
+    await p.evaluate(() => calls.filter((m) => Array.isArray(m) || m.type === 'zvuk/queue')),
+    [],
+  );
+});
+
+test('Alice keeps the transfer button, dialog and receiver through blank reports, never moves stale audio', async (t) => {
+  const p = await boot(t);
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await p.evaluate(() => {
+    window.stationFrame = async (blank, key = 1) => {
+      entity(
+        'media_player.max',
+        'Алиса',
+        'yandex_station',
+        blank
+          ? { supported_features: 515981, media_position: 0 }
+          : {
+              supported_features: 516031,
+              media_position: 17,
+              media_content_id: '/api/zvuk/stream.mp3?demo=' + key,
+              media_title: 'Kashmir',
+              media_duration: 517,
+            },
+        blank ? 'paused' : 'playing',
+      );
+      panel.hass = { ...ha };
+      await panel.updateComplete;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    };
+    return stationFrame(false);
+  });
+  const button = p.getByRole('button', { name: 'Передать', exact: true });
+  const confirm = p.getByRole('button', { name: 'Подтвердить' });
+  const radio = p.getByRole('radio', { name: 'TV' });
+  await button.evaluate((el) => (window.transferButton = el));
+  await button.click();
+  await radio.check();
+  const opacity = () => p.evaluate(() => getComputedStyle(transferButton).opacity);
+  const original = await opacity();
+  for (let i = 0; i < 2; i++) {
+    await p.evaluate(() => stationFrame(true));
+    assert.equal(await p.getByRole('dialog').count(), 1);
+    assert.ok(await p.evaluate(() => transferButton.isConnected));
+    assert.equal(await opacity(), original);
+    assert.ok(await radio.isChecked());
+    assert.ok(await confirm.isDisabled());
+    assert.match(await p.getByRole('dialog').innerText(), /Kashmir/);
+    await p.evaluate(() => stationFrame(false));
+    assert.ok(await radio.isChecked());
+    assert.ok(await confirm.isEnabled());
+  }
+  await p.evaluate(() => stationFrame(true));
+  await p.evaluate(() => stationFrame(false, 2));
+  assert.equal(await p.getByRole('dialog').count(), 0);
+  assert.deepEqual(
+    await p.evaluate(() => calls.filter((m) => m.type === 'zvuk/queue' || Array.isArray(m))),
+    [],
+  );
+});

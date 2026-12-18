@@ -67,6 +67,16 @@ export function availablePlayer(hass, id) {
   return !!player && id.startsWith('media_player.') && !['unknown', 'unavailable'].includes(player.state);
 }
 
+export function isZvukStream(media) {
+  if (typeof media !== 'string' || !media.includes('/api/zvuk/')) return false;
+  try {
+    const url = new URL(media, 'http://home-assistant.local');
+    return ['https:', 'http:'].includes(url.protocol) && url.pathname === '/api/zvuk/stream.mp3';
+  } catch {
+    return false;
+  }
+}
+
 export function playbackFor(hass, id, modules) {
   const player = hass?.states?.[id],
     platform = hass?.entities?.[id]?.platform;

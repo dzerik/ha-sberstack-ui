@@ -2,7 +2,7 @@ const q = new URL(import.meta.url).search;
 const { html, css, base, controls, define, LitElement, nothing, icon, brand, formatPosition } = await import(
   './ui.js' + q
 );
-const { tr, choices, outputs, outputGroups, playbackFor, availablePlayer } = await import(
+const { tr, choices, outputs, outputGroups, playbackFor, availablePlayer, isZvukStream } = await import(
   './card-config.js' + q
 );
 const { outputMemory, sources, recordSource } = await import('./outputs.js' + q);
@@ -160,6 +160,7 @@ define(
       this.playing = null;
       this.identifiedStream = null;
       clearTimeout(this.emptyFrame);
+      this.emptyFrame = this.stationFrame = null;
       this.moving = this.transferKey = null;
       clearInterval(this.positionTimer);
       clearTimeout(this.retry);
@@ -266,7 +267,7 @@ define(
       }
       // Match the deck's guard against short, empty Yandex Station reports.
       if (
-        this.playing &&
+        (this.playing || this.stationFrame) &&
         !media &&
         state?.state === 'paused' &&
         !state.attributes.media_duration &&
@@ -275,16 +276,19 @@ define(
         this.emptyFrame ??= setTimeout(() => {
           this.playing = null;
           this.identifiedStream = null;
-          this.emptyFrame = null;
+          this.emptyFrame = this.stationFrame = null;
+          this.requestUpdate();
         }, 3000);
         return;
       }
       clearTimeout(this.emptyFrame);
       this.emptyFrame = null;
+      this.stationFrame =
+        this.hass.entities?.[this.entity]?.platform === 'yandex_station' && this.stream
+          ? { ...state.attributes }
+          : null;
       const stream =
-        this.providers.zvuk &&
-        ['playing', 'paused'].includes(state?.state) &&
-        /\/api\/zvuk\/stream\.mp3(?:[?#]|$)/.test(media)
+        this.providers.zvuk && ['playing', 'paused'].includes(state?.state) && isZvukStream(media)
           ? media
           : null;
       if (this.identifiedStream === stream) return;
@@ -316,10 +320,10 @@ define(
         this.origin = sources(this.hass, this.entity)[0];
         this.resume = null;
       }
-      if (this.transferKey && this.transferKey !== this.stream) this.transferKey = null;
       if (!this.available.includes(this.section)) this.section = 'catalog';
       if (this.owner?.key !== this.key || this.owner?.connection !== this.hass?.connection) this.init();
       this.syncPlaying();
+      if (this.transferKey && this.transferKey !== this.visibleStream) this.transferKey = null;
       const add = (key) => {
         if (!this.loaded.has(key)) {
           this.loaded.add(key);
@@ -410,11 +414,39 @@ define(
                 >${icon('arrow')}</label
               >`
         }
-        ${this.stream || this.moving ? html`<button class="switch send" aria-label=${this.t('Передать', 'Transfer')} title=${this.t('Передать с текущей позиции', 'Transfer from current position')} ?disabled=${this.disabled || !!this.moving} @click=${this.openTransfer}>${icon(this.moving ? 'busy' : 'transfer')}<span>${this.moving ? this.t('Передаю…', 'Moving…') : this.t('Передать', 'Transfer')}</span></button>` : nothing}
+        ${this.showTransfer ? html`<button class="switch send" ?data-inactive=${!this.visibleStream && !this.moving} aria-label=${this.t('Передать', 'Transfer')} title=${this.transferHint} aria-description=${this.transferHint} ?disabled=${this.disabled || !!this.moving} @click=${this.openTransfer}>${icon(this.moving ? 'busy' : 'transfer')}<span>${this.moving ? this.t('Передаю…', 'Moving…') : this.t('Передать', 'Transfer')}</span></button>` : nothing}
         ${this.providers.zvuk ? html`<span class="provider" role="status">${brand('music', 19)}${this.t('Zvuk доступен', 'Zvuk available')}</span>` : nothing}
         ${this.full && this.providers.zvuk && !this.native && this.entity && this.section === 'catalog' ? html`<button class="switch" aria-label="Перекодировать в MP3" aria-pressed=${String(!!this.transcode)} title="Перекодировать в MP3 через FFmpeg" @click=${() => (this.transcode = !this.transcode)}>MP3</button>` : nothing}
         ${this.full && h.user.is_admin ? html`<button class="cards" title=${this.t('Карточки', 'Cards')} aria-label=${this.t('Карточки', 'Cards')} @click=${() => this.dispatchEvent(new CustomEvent('configure-card'))}>${icon('cards')}<span>${this.t('Карточки', 'Cards')}</span></button>` : nothing}
       </div>`;
+    }
+    // Only the presentation can bridge a brief empty Station report. A
+    // confirmation must use this.stream, which always reads the live state.
+    get visibleStream() {
+      return this.stream || (this.emptyFrame && this.stationFrame?.media_content_id);
+    }
+    get showTransfer() {
+      const current = this.hass.states?.[this.entity];
+      return (
+        this.moving ||
+        (this.providers.zvuk &&
+          (!this.native || current?.attributes.provider === 'zvuk') &&
+          (this.hass.entities?.[this.entity]?.platform === 'yandex_station' ||
+            ['playing', 'paused'].includes(current?.state)) &&
+          playbackFor(this.hass, this.entity, this.providers).playable)
+      );
+    }
+    get transferHint() {
+      if (this.visibleStream) return this.t('Передать с текущей позиции', 'Transfer from current position');
+      const current = this.hass.states?.[this.entity];
+      if (current?.state === 'paused' && (this.native || isZvukStream(current.attributes.media_content_id)))
+        return this.t('Возобновите воспроизведение Zvuk для передачи.', 'Resume Zvuk playback to transfer.');
+      if (isZvukStream(current?.attributes.media_content_id) || current?.attributes.provider === 'zvuk')
+        return this.t('Передача с этого устройства недоступна.', 'This player cannot transfer playback.');
+      return this.t(
+        'Для передачи запустите трек из каталога Zvuk.',
+        'To transfer playback, start a track from the Zvuk catalogue.',
+      );
     }
     get stream() {
       const current = this.hass.states?.[this.entity];
@@ -428,12 +460,7 @@ define(
         return a.provider === 'zvuk' && (!a.media_source || a.media_source === 'MUSIC') && /^\d+$/.test(media)
           ? String(media)
           : null;
-      if (typeof media !== 'string') return null;
-      try {
-        return new URL(media, location.href).pathname === '/api/zvuk/stream.mp3' ? media : null;
-      } catch {
-        return null;
-      }
+      return isZvukStream(media) ? media : null;
     }
     destinations() {
       const h = this.hass,
@@ -462,7 +489,11 @@ define(
       return speakerOrder(this.hass, this.entity, stream, destination);
     }
     async openTransfer() {
-      const stream = (this.transferKey = this.stream);
+      if (!this.visibleStream) {
+        this.notify({ type: 'info', message: this.transferHint });
+        return;
+      }
+      const stream = (this.transferKey = this.visibleStream);
       const request = (this.transferPreview = {});
       this.remaining = this.native ? null : [];
       this.recipient = null;
@@ -541,8 +572,8 @@ define(
     }
     transferMenu() {
       const stream = this.transferKey;
-      if (!stream || stream !== this.stream) return nothing;
-      const a = this.hass.states[this.entity].attributes;
+      if (!stream || stream !== this.visibleStream) return nothing;
+      const a = this.stationFrame ?? this.hass.states[this.entity].attributes;
       const position =
         Number.isFinite(a.media_position) && a.media_position >= 0
           ? (this.renderRoot.querySelector('sberstack-deck')?.shownPosition ?? a.media_position)
@@ -608,7 +639,7 @@ define(
             options.length
               ? html`<button
                   class="primary"
-                  ?disabled=${!chosen || this.disabled || !!this.moving || (preview && this.remaining === null)}
+                  ?disabled=${!this.stream || !chosen || this.disabled || !!this.moving || (preview && this.remaining === null)}
                   @click=${() => this.transfer(chosen[0], stream)}
                 >
                   ${this.t('Подтвердить', 'Confirm')}
@@ -652,7 +683,7 @@ define(
         .address=${this.address}
         .modules=${this.providers}
         .compact=${this.compact}
-        >${this.full || this.selectable || this.stream || this.moving ? this.picker() : nothing}</sberstack-deck
+        >${this.full || this.selectable || this.showTransfer ? this.picker() : nothing}</sberstack-deck
       >`;
     }
     catalogue() {

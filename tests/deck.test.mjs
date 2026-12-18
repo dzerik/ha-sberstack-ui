@@ -506,3 +506,147 @@ test('native pair missing artwork looks up the current Zvuk id', async (t) => {
   });
   await p.locator('.art img').waitFor({ timeout: 1800 });
 });
+
+async function streamingDeck(t) {
+  const page = await boot(t, 'external');
+  await page.evaluate(() => {
+    window.playerFrame = (media, state = 'playing') => {
+      entity(
+        id,
+        'Алиса',
+        'yandex_station',
+        {
+          media_title: 'Creep',
+          media_duration: 369,
+          media_position: 17,
+          media_content_id: media,
+          supported_features: 516031,
+        },
+        state,
+      );
+      deck.hass = { ...ha };
+    };
+    window.order = { track_ids: ['11', '70251409', '99'], index: 1, revision: 'order' };
+    window.song = { track_id: '70251409', index: 1, revision: 'account' };
+    window.moves = () =>
+      calls.filter((m) => Array.isArray(m) || (m.type === 'zvuk/queue' && m.action !== 'status'));
+    ha.callWS = async (m) => {
+      calls.push(m);
+      if (m.type === 'zvuk/current') return song;
+      if (m.type === 'zvuk/queue' && m.action === 'status') return order;
+      return {};
+    };
+    playerFrame('https://ha.test/api/zvuk/stream.mp3?demo=1');
+  });
+  const click = (name) => page.getByRole('button', { name, exact: true }).click({ timeout: 2000 });
+  return { page, click };
+}
+
+test('external Zvuk skips use the verified list even when the station advertises its own controls', async (t) => {
+  const { page, click } = await streamingDeck(t);
+  await click('Следующий трек');
+  await page.evaluate(() => playerFrame('/api/zvuk/stream.mp3?demo=2', 'paused'));
+  await click('Предыдущий трек');
+  assert.deepEqual(
+    await page.evaluate(() => moves()),
+    ['next', 'previous'].map((action) => ({
+      type: 'zvuk/queue',
+      player: 'media_player.selected',
+      action,
+      revision: 'order',
+    })),
+  );
+  assert.equal(await page.getByRole('button', { name: /Перемешать|Повтор/ }).count(), 0);
+  assert.ok(await page.evaluate(() => calls.every((m) => !JSON.stringify(m).includes('stream.mp3'))));
+  await page.evaluate(() => playerFrame('39872274'));
+  await click('Следующий трек');
+  assert.deepEqual(await page.evaluate(() => moves().at(-1)), [
+    'media_player',
+    'media_next_track',
+    { entity_id: 'media_player.selected' },
+  ]);
+});
+
+test('missing, exhausted or mismatched lists never fall back to the station music', async (t) => {
+  const { page, click } = await streamingDeck(t);
+  await page.evaluate(() => {
+    order.track_ids.pop();
+  });
+  await click('Следующий трек');
+  assert.deepEqual(await page.evaluate(() => moves()), []);
+  await page.evaluate(() => {
+    order.personal = true;
+  });
+  await click('Следующий трек');
+  assert.equal(await page.evaluate(() => moves().at(-1).action), 'next');
+  await page.evaluate(() => {
+    calls.length = 0;
+    delete song.index;
+  });
+  await click('Предыдущий трек');
+  await page.evaluate(() => {
+    song.index = 1;
+    song.track_id = '12';
+  });
+  await click('Предыдущий трек');
+  await page.evaluate(() => {
+    window.order = {};
+  });
+  await click('Следующий трек');
+  assert.deepEqual(await page.evaluate(() => moves()), []);
+});
+
+test('changing source while a Zvuk skip is being verified cancels the command', async (t) => {
+  const { page, click } = await streamingDeck(t);
+  await page.evaluate(() => {
+    window.previous = order;
+    window.order = new Promise((resolve) => (window.finish = resolve));
+  });
+  await click('Следующий трек');
+  assert.deepEqual(await page.evaluate(() => moves()), []);
+  await page.evaluate(async () => {
+    playerFrame('39872274');
+    await deck.updateComplete;
+    finish(previous);
+    await order;
+  });
+  assert.deepEqual(await page.evaluate(() => moves()), []);
+});
+
+test('the Station clock does not step backwards during the last fractional second of Zvuk', async (t) => {
+  const { page } = await streamingDeck(t);
+  const position = page.locator('sberstack-deck-nowplaying .times span').first();
+  const report = async (value, state) => {
+    await page.evaluate(
+      async ({ value, state }) => {
+        Object.assign(ha.states[id].attributes, { media_position: value, media_duration: 517 });
+        ha.states[id].state = state;
+        deck.hass = { ...ha };
+        await deck.updateComplete;
+      },
+      { value, state },
+    );
+    return position.textContent();
+  };
+  assert.equal(await report(517.06, 'playing'), '8:37');
+  assert.equal(await report(516.469, 'playing'), '8:37');
+  assert.equal(await report(516.469, 'paused'), '8:37');
+  assert.equal(await report(516, 'paused'), '8:36');
+  assert.equal(await report(40, 'playing'), '0:40');
+});
+
+test('a blank Station reset never enables native skip while Zvuk is preparing the next item', async (t) => {
+  const { page } = await streamingDeck(t);
+  await page.evaluate(async () => {
+    playerFrame('/api/zvuk/stream.mp3?demo=1', 'paused');
+    await deck.updateComplete;
+    entity(id, 'Алиса', 'yandex_station', { supported_features: 516031, media_position: 0 }, 'paused');
+    deck.hass = { ...ha };
+    await deck.updateComplete;
+  });
+  assert.equal(
+    await page.getByRole('button', { name: /Следующий трек|Предыдущий трек|Перемешать|Повтор/ }).count(),
+    0,
+  );
+  assert.deepEqual(await page.evaluate(() => moves()), []);
+});
