@@ -557,7 +557,7 @@ class Explorer extends LitElement {
       <sberstack-sound-track-row
         .track=${track}
         .index=${index}
-        .active=${this.playing ? isCurrent(this.playing, track, this._view.data?.tracks) : !!id && id === String(active)}
+        .active=${this.playing ? isCurrent(this.playing, track, this._view.data?.tracks) : this._native && !!id && id === String(active)}
         navigable
         .disabled=${!this._canPlay || !!this._action}
       ></sberstack-sound-track-row>

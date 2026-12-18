@@ -92,6 +92,10 @@ class Deck extends LitElement {
   }
 
   _identified(e) {
+    if (e.detail.player === this.entity && this._art && typeof e.detail.canNext === 'boolean') {
+      this._art.navigation = { prev: e.detail.index > 0, next: e.detail.canNext };
+      this.requestUpdate();
+    }
     if (e.detail.player === this.entity && !this._player?.cover && !this._player?.target)
       this._lookupArtwork(this._art, e.detail.id);
   }
@@ -295,6 +299,7 @@ class Deck extends LitElement {
                             .state=${p}
                             @zvuk-identified=${this._identified}
                             .zvuk=${!!this.modules?.zvuk}
+                            .navigation=${this._art?.navigation}
                             .command=${this._command}
                           ></sberstack-deck-controls>`
                     }

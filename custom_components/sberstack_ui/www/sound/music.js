@@ -21,6 +21,14 @@ export function musicItem(item, kind = item.pt || item.kind || 'track') {
   };
 }
 
+// Resolve the same occurrence when a page omits unavailable tracks.
+function occurrenceIndex(from, index, to, id) {
+  const key = (item) => String(item?.id ?? item?.track_id ?? item);
+  let left = 0;
+  for (let i = 0; i < index; i++) if (key(from[i]) === id) left++;
+  return to.findIndex((item) => key(item) === id && left-- === 0);
+}
+
 // Preserve the exact occurrence, even if a playlist repeats the same track.
 export function sequenceFrom(rows, selected, order) {
   const tracks = (rows || []).filter((t) => /^[1-9]\d{0,19}$/.test(t?.id ?? t?.track_id));
@@ -34,9 +42,8 @@ export function sequenceFrom(rows, selected, order) {
     const ids = order.map(String);
     // Disabled/removed entries can leave gaps in the catalogue page.
     const expected = String(selected.id ?? selected.track_id);
-    const pos = ids[index] === expected ? index : ids.indexOf(expected);
-    if (pos >= 0 && (pos === index || ids.lastIndexOf(expected) === pos))
-      return { track_ids: ids, index: pos };
+    const pos = occurrenceIndex(tracks, index, ids, expected);
+    if (pos >= 0) return { track_ids: ids, index: pos };
   }
   if (tracks.length < 2) return null;
   const start = tracks.length <= 2000 ? 0 : Math.min(index, tracks.length - 2000);
@@ -46,8 +53,10 @@ export function sequenceFrom(rows, selected, order) {
   };
 }
 
-export function isCurrent(current, row, rows) {
+export function isCurrent(current, row, rows, order) {
   if (!current || String(row.id ?? row.track_id) !== current.id) return false;
+  if (rows && order && Number.isInteger(current.index) && String(order[current.index]) === current.id)
+    return rows[occurrenceIndex(order, current.index, rows, current.id)] === row;
   const entry = rows?.[current.index];
   return !entry || String(entry.id ?? entry.track_id) !== current.id || entry === row;
 }

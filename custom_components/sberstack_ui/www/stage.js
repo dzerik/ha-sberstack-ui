@@ -318,6 +318,9 @@ define(
       ) {
         this.memory = outputMemory(this.hass);
         this.origin = sources(this.hass, this.entity)[0];
+        if (this.returnSpeaker && this.returnSpeaker === this.entity && this.available.includes('queue'))
+          this.section = 'queue';
+        this.returnSpeaker = null;
         this.resume = null;
       }
       if (!this.available.includes(this.section)) this.section = 'catalog';
@@ -663,6 +666,25 @@ define(
     }
     sourceLink() {
       const src = this.origin;
+      if (
+        this.full &&
+        src?.section === 'queue' &&
+        src.speaker &&
+        src.speaker !== this.entity &&
+        playbackFor(this.hass, src.speaker, this.providers).local
+      ) {
+        const name = this.hass.states[src.speaker].attributes.friendly_name || src.speaker;
+        return html`<button
+          class="return-source"
+          ?disabled=${this.disabled}
+          @click=${() => {
+            this.returnSpeaker = src.speaker;
+            this.choose(src.speaker);
+          }}
+        >
+          ${this.t('Открыть очередь', 'Open queue')} · <strong>${name}</strong> ↗
+        </button>`;
+      }
       if (!src || !this.available.includes(src.section)) return nothing;
       return html`<button
         class="return-source"

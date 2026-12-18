@@ -958,3 +958,87 @@ test('Alice keeps the transfer button, dialog and receiver through blank reports
     [],
   );
 });
+
+test('removing a favorite also removes it from the playable order, including unseen pages', async (t) => {
+  const p = await boot(t);
+  await p.evaluate(() => {
+    const fallback = ws;
+    window.ws = async (m) => {
+      if (m.action === 'library')
+        return {
+          connected: true,
+          playback_ids: ['41', '42', '43', '44'],
+          tracks: ['41', '42', '43'].map((id) => ({ id, title: 'Трек ' + id })),
+        };
+      if (m.type === 'zvuk/account') return { connected: true, revision: 'r', success: true };
+      return fallback(m);
+    };
+  });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  for (const name of ['Библиотека', 'Избранное']) await p.getByRole('tab', { name, exact: true }).click();
+  await p.getByRole('button', { name: 'Убрать из избранного · Трек 42' }).click({ timeout: 3000 });
+  await p.locator('[data-track="42"]').waitFor({ state: 'detached', timeout: 2500 });
+  await p.getByText('Трек 41', { exact: true }).first().click();
+  await p.waitForFunction(() => calls.some((c) => c.action === 'start'), null, { timeout: 2500 });
+  assert.deepEqual(await p.evaluate(() => calls.find((c) => c.action === 'start').track_ids), [
+    '41',
+    '43',
+    '44',
+  ]);
+});
+
+test('native Alice track IDs never mark a coincidental catalogue match', async (t) => {
+  const p = await boot(t);
+  await p.evaluate(() => {
+    entity(
+      'media_player.max',
+      'Алиса',
+      'yandex_station',
+      { supported_features: 516031, media_content_id: '42', media_title: 'Другой источник' },
+      'playing',
+    );
+    panel.hass = { ...ha };
+  });
+  await p.getByLabel('Сущность').selectOption('media_player.max');
+  await p.getByRole('searchbox').first().fill('AC/DC', { timeout: 2000 });
+  await p.locator('sberstack-sound-track-row').first().waitFor({ timeout: 2700 });
+  assert.equal(await p.locator('sberstack-sound-track-row[active]').count(), 0);
+});
+
+test('the second occurrence in a personal playlist waits for its own page', async () => {
+  const { isCurrent, sequenceFrom } = await import('../custom_components/sberstack_ui/www/sound/music.js');
+  const order = ['10', '30', '20', '30', '40'];
+  const first = [{ id: '30' }, { id: '20' }];
+  const current = { id: '30', index: 3 };
+  assert.equal(isCurrent(current, first[0], first, order), false);
+  const rows = [...first, { id: '30' }];
+  assert.deepEqual(
+    rows.map((row) => isCurrent(current, row, rows, order)),
+    [false, false, true],
+  );
+  assert.deepEqual(sequenceFrom(rows, rows[2], order), { index: 3, track_ids: order });
+});
+
+test('return from Alice to a transferred SBoom queue selects the source with no playback command', async (t) => {
+  const p = await boot(t, { zvuk: true, sboom_ha: true });
+  await p.evaluate(async () => {
+    const { recordSource } = await import(url + 'outputs.js');
+    recordSource(
+      { hass: ha, entity: 'media_player.pair', dispatchEvent() {} },
+      { kind: 'queue', section: 'queue', title: 'Очередь колонки' },
+      'media_player.max',
+    );
+  });
+  const pick = p.getByLabel('Сущность');
+  await pick.selectOption('media_player.max');
+  assert.equal(await p.getByRole('tab', { name: 'Очередь' }).count(), 0);
+  await p.getByRole('button', { name: /Открыть очередь.*Стереопара/ }).click({ timeout: 1800 });
+  await p.getByRole('tab', { name: 'Очередь', selected: true }).waitFor({ timeout: 1500 });
+  assert.equal(await pick.inputValue(), 'media_player.pair');
+  assert.deepEqual(
+    await p.evaluate(() =>
+      calls.filter((m) => Array.isArray(m) || ['play', 'start', 'transfer', 'select'].includes(m.action)),
+    ),
+    [],
+  );
+});

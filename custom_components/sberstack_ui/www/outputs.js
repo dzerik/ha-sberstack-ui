@@ -75,6 +75,7 @@ function clean(source) {
   )
     return null;
   const row = { section, kind, title, id, query, track, song: caption(source.song) };
+  if (section === 'queue' && valid(source.speaker)) row.speaker = source.speaker;
   if (section === 'radio' && Array.isArray(source.ids))
     row.ids = source.ids.slice(0, 100).map(digits).filter(Boolean);
   if (kind === 'wave')
@@ -95,7 +96,11 @@ export function sources(hass, entity) {
 }
 export function recordSource(host, source, entity = host.entity) {
   const key = historyKey(host.hass, entity),
-    row = clean(source);
+    row = clean(
+      source.section === 'queue' && host.hass.entities?.[host.entity]?.platform === 'sboom_ha'
+        ? { ...source, speaker: host.entity }
+        : source,
+    );
   if (!key || !row) return;
   const history = [row, ...sources(host.hass, entity)].slice(0, 30);
   try {

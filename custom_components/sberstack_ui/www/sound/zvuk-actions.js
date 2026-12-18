@@ -64,7 +64,12 @@ class StackZvukActions extends LitElement {
           new CustomEvent('zvuk-identified', {
             bubbles: true,
             composed: true,
-            detail: { id: this.item.id, player: this.player, index: current.index },
+            detail: {
+              id: this.item.id,
+              player: this.player,
+              index: current.index,
+              canNext: current.can_next,
+            },
           }),
         );
         this.account = { connected: true, revision: current.revision };

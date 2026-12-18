@@ -27,6 +27,7 @@ class DeckControls extends LitElement {
     hass: { attribute: false },
     state: { attribute: false },
     command: { attribute: false },
+    navigation: { attribute: false },
     zvuk: { attribute: false },
   };
   t(ru, en) {
@@ -369,7 +370,8 @@ class DeckControls extends LitElement {
           ? this.t('Повтор всех', 'Repeat all')
           : this.t('Повтор выключен', 'Repeat off');
 
-    const { can, full, pair_id, stereo, target } = this.state;
+    const { full, pair_id, stereo, target } = this.state;
+    const can = (action) => this.navigation?.[action] !== false && this.state.can(action);
     const skip = pair_id && stereo?.shared_volume;
     const play = playing ? 'pause' : 'play';
     const volumeLabel = pair_id

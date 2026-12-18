@@ -677,3 +677,20 @@ test('Play restores a paused Station stream through Zvuk, while other sources us
     { entity_id: 'media_player.selected' },
   ]);
 });
+
+test('only available directions are offered for a verified external list', async (t) => {
+  const { page } = await streamingDeck(t);
+  await page.evaluate(() => {
+    window.song = { track_id: '42', revision: 'r', index: 0, can_next: false };
+    playerFrame('/api/zvuk/stream.mp3?demo=4');
+  });
+  const arrows = page.getByRole('button', { name: /Следующий трек|Предыдущий трек/ });
+  await page.waitForFunction(() => calls.some((m) => m.action === 'membership'));
+  assert.equal(await arrows.count(), 0);
+  await page.evaluate(() => {
+    window.song = { ...song, can_next: true };
+    playerFrame('/api/zvuk/stream.mp3?demo=5');
+  });
+  await page.getByRole('button', { name: 'Следующий трек' }).waitFor({ timeout: 2000 });
+  assert.equal(await arrows.count(), 1);
+});

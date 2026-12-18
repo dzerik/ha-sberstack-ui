@@ -169,8 +169,11 @@ class StackAccount extends LitElement {
       if (!page?.tracks) return;
       const target = page.playback_ids?.includes(this.playing?.id) ? this.playing.id : src.track;
       const offset = page.next_offset;
-      if (!target || offset == null || offset >= 2000 || page.tracks.some((t) => String(t.id) === target))
-        break;
+      const found =
+        target === this.playing?.id
+          ? page.tracks.some((row) => isCurrent(this.playing, row, page.tracks, page.playback_ids))
+          : page.tracks.some((row) => String(row.id) === target);
+      if (!target || offset == null || offset >= 2000 || found) break;
       if (this._playlist) await this._open(src.id, offset);
       else await this._loadPanel(src.kind, offset);
       const next = (this._playlist || this._panel)?.next_offset;
@@ -352,6 +355,8 @@ class StackAccount extends LitElement {
       },
       () => {
         const panel = { ...this._panel, [key]: this._panel[key].filter((row) => row !== item) };
+        if (favorite && kind === 'track' && Array.isArray(panel.playback_ids))
+          panel.playback_ids = panel.playback_ids.filter((id) => String(id) !== String(item.id));
         // Общий offset у скрытых треков и артистов. После удаления берём страницу
         // с перекрытием, а повтор другой группы отбрасываем при объединении.
         if (!podcast && panel.next_offset != null) panel.next_offset = Math.max(0, panel.next_offset - 1);
@@ -753,7 +758,7 @@ class StackAccount extends LitElement {
               <button
                 class="open grow"
                 data-track=${kind === 'track' ? item.id : nothing}
-                aria-current=${kind === 'track' && isCurrent(this.playing, item, rows) ? 'true' : nothing}
+                aria-current=${kind === 'track' && isCurrent(this.playing, item, rows, data.playback_ids) ? 'true' : nothing}
                 ?disabled=${!!this._busy || (kind === 'track' && !this.playable)}
                 @click=${() => this._emit(kind === 'track' ? 'play' : 'browse', { ...item, type: kind, sequence: kind === 'track' ? sequenceFrom(rows, item, data.playback_ids) : null })}
               >
@@ -889,20 +894,20 @@ class StackAccount extends LitElement {
             ? this._titleForm()
             : html` ${this._button('Создать плейлист', () => this._show('create'))}
               ${
-              this._lists.length
-                ? this._lists.map(
-                    (item) =>
-                      html`<button
-                        class="open"
-                        ?disabled=${!!this._busy}
-                        aria-label=${'Добавить в ' + item.title}
-                        @click=${() => this._add(item)}
-                      >
-                        ${this._caption(item, 'playlist')}
-                      </button>`,
-                  )
-                : html`<p>У вас пока нет своих плейлистов.</p>`
-            }`
+                this._lists.length
+                  ? this._lists.map(
+                      (item) =>
+                        html`<button
+                          class="open"
+                          ?disabled=${!!this._busy}
+                          aria-label=${'Добавить в ' + item.title}
+                          @click=${() => this._add(item)}
+                        >
+                          ${this._caption(item, 'playlist')}
+                        </button>`,
+                    )
+                  : html`<p>У вас пока нет своих плейлистов.</p>`
+              }`
         }
       </div>`;
     const own = this._section === 'playlists';
@@ -1013,7 +1018,7 @@ class StackAccount extends LitElement {
                 .disabled=${!this.playable}
                 .track=${track}
                 data-track=${track.id}
-                .active=${isCurrent(this.playing, track, list.tracks)}
+                .active=${isCurrent(this.playing, track, list.tracks, list.playback_ids)}
                 .index=${this._draft ? index + 1 : track.position}
               >
               </sberstack-sound-track-row>
