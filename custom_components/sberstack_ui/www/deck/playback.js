@@ -141,12 +141,23 @@ export function playback(deck) {
 
 // A Station's native skip can switch from the external stream to Yandex Music.
 // Require the exact playing list item, including its index for duplicate tracks.
-async function skipStream(hass, player, action, stillCurrent) {
+async function controlStream(hass, player, action, stillCurrent) {
   const [list, song] = await Promise.all([
     hass.callWS({ type: 'zvuk/queue', action: 'status', player }),
     hass.callWS({ type: 'zvuk/current', player }),
   ]);
   if (!stillCurrent()) return;
+  if (action === 'play') {
+    const source = list?.revision
+      ? { revision: list.revision }
+      : { track_id: song?.track_id ?? song?.content_id };
+    if (!source.revision && !source.track_id)
+      throw new Error(
+        tr(hass, 'Станция не подтвердила поток Zvuk.', 'The Station did not confirm the Zvuk stream.'),
+      );
+    await hass.callWS({ type: 'zvuk/queue', action: 'resume', player, ...source });
+    return;
+  }
   const index = list?.index;
   if (
     !list?.revision ||
@@ -174,8 +185,9 @@ async function skipStream(hass, player, action, stillCurrent) {
 
 export async function send(hass, current, action, value, stillCurrent) {
   if (!current.can(action)) return;
-  if (current.zvukStream && ['prev', 'next'].includes(action))
-    return skipStream(hass, current.entity, action, stillCurrent);
+  const resumeStation = action === 'play' && hass.entities?.[current.entity]?.platform === 'yandex_station';
+  if (current.zvukStream && (resumeStation || ['prev', 'next'].includes(action)))
+    return controlStream(hass, current.entity, action, stillCurrent);
   if (!current.target) {
     const [, service, data] = services[action];
     await hass.callService('media_player', service, { entity_id: current.entity, ...data?.(value) });

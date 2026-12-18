@@ -650,3 +650,30 @@ test('a blank Station reset never enables native skip while Zvuk is preparing th
   );
   assert.deepEqual(await page.evaluate(() => moves()), []);
 });
+
+test('Play restores a paused Station stream through Zvuk, while other sources use HA', async (t) => {
+  const { page, click } = await streamingDeck(t);
+  await page.evaluate(() => playerFrame('/api/zvuk/stream.mp3?demo=2', 'paused'));
+  await click('Воспроизвести');
+  assert.deepEqual(await page.evaluate(() => moves()), [
+    { type: 'zvuk/queue', action: 'resume', player: 'media_player.selected', revision: 'order' },
+  ]);
+  await page.evaluate(() => {
+    window.order = {};
+    playerFrame('/api/zvuk/stream.mp3?demo=3', 'paused');
+  });
+  await click('Воспроизвести');
+  assert.deepEqual(await page.evaluate(() => moves().at(-1)), {
+    type: 'zvuk/queue',
+    action: 'resume',
+    player: 'media_player.selected',
+    track_id: '70251409',
+  });
+  await page.evaluate(() => playerFrame('39872274', 'paused'));
+  await click('Воспроизвести');
+  assert.deepEqual(await page.evaluate(() => moves().at(-1)), [
+    'media_player',
+    'media_play',
+    { entity_id: 'media_player.selected' },
+  ]);
+});
