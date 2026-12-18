@@ -1,8 +1,17 @@
 /** Compose automation YAML locally. No configuration edits or play calls. */
 const q = new URL(import.meta.url).search;
 const { html, LitElement, define, base, controls, nothing, icon, brand } = await import('../ui.js' + q);
-const { names, nativeTypes, dedicated, noId, chooseSource, makeConfig, automationYaml, digits } =
-  await import('./automation-yaml.js' + q);
+const {
+  names,
+  directNative,
+  nativeTypes,
+  dedicated,
+  noId,
+  chooseSource,
+  makeConfig,
+  automationYaml,
+  digits,
+} = await import('./automation-yaml.js' + q);
 const { catalogue, searchKind, snapshot } = await import('./automation-catalogue.js' + q);
 const { outputs } = await import('../card-config.js' + q);
 const { genres } = await import('./recommendations.js' + q);
@@ -36,6 +45,17 @@ export function requestAutomation(host, item) {
   host.dispatchEvent(
     new CustomEvent('zvuk-automation', { detail: item || {}, bubbles: true, composed: true }),
   );
+}
+export function flowAutomation(host, readOptions) {
+  if (!host.hass?.services?.zvuk?.play) return nothing;
+  return html`<button
+    class="action"
+    aria-label="В автоматизацию · Мой поток"
+    title="В автоматизацию · Мой поток"
+    @click=${() => requestAutomation(host, { source: 'personal', options: readOptions?.() || {} })}
+  >
+    ${icon('', automationIcon)} В автоматизацию
+  </button>`;
 }
 export const automationIcon = 'M3 4h18v16H3zM7 2v4m10-4v4M3 9h18m-11 3 5 2-5 3Z';
 
@@ -98,7 +118,7 @@ class AutomationEditor extends LitElement {
     return this.hass?.entities?.[this.state.player]?.platform === 'sboom_ha';
   }
   get exclusive() {
-    return this.native || dedicated.includes(this.state.source);
+    return dedicated.includes(this.state.source);
   }
   get outputs() {
     return outputs(this.hass, this.modules);
@@ -116,15 +136,17 @@ class AutomationEditor extends LitElement {
     });
     const item = this.item || {};
     let source = this.native ? 'track' : 'favorites';
-    if (item.kind || item.type) {
+    if (item.source === 'personal' || item.source === 'favorites') source = item.source;
+    else if (item.kind || item.type) {
       try {
         source = chooseSource(item).source;
       } catch {}
     }
     if (this.native && !nativeTypes.includes(source)) source = 'track';
-    if (!this.native && item.track_ids?.length) source = 'tracks';
+    if (item.track_ids?.length) source = 'tracks';
     this.reset(source);
-    if (item.track_ids?.length && !this.native) this.set({ manual: item.track_ids.join(', ') });
+    if (source === 'personal' && item.options) this.set({ opts: { ...item.options } });
+    if (item.track_ids?.length) this.set({ manual: item.track_ids.join(', ') });
     else if ((item.kind || item.type) && digits.test(item.id ?? item.track_id) && chooseType(item) === source)
       this.set({ items: [{ ...item, id: String(item.id ?? item.track_id) }] });
     this.renderRoot.querySelector('dialog').showModal();
@@ -153,7 +175,7 @@ class AutomationEditor extends LitElement {
     this.rows = [];
     this.note = '';
     this.busy = false;
-    const solo = this.native || dedicated.includes(source);
+    const solo = dedicated.includes(source);
     this.set({
       source,
       category: 'discover',
@@ -224,9 +246,14 @@ class AutomationEditor extends LitElement {
   }
   changePlayer(player) {
     const s = this.state;
-    const wasNative = this.native;
     this.set({ player, alias: s.alias === this.autoName(s.player) ? this.autoName(player) : s.alias });
-    if (wasNative !== this.native) this.reset(this.native ? 'track' : 'favorites');
+    if (this.native) {
+      this.set({ transcode: false, resume: false });
+      if (!nativeTypes.includes(s.source)) {
+        this.reset('track');
+        this.note = 'Этот источник недоступен на Сберколонке. Выберите музыку, книгу или подкаст.';
+      }
+    }
   }
   field(key, title, values) {
     const val = this.state[key];
@@ -402,18 +429,22 @@ class AutomationEditor extends LitElement {
               ['book', 'podcast'].includes(searchKind(k))
                 ? nothing
                 : html`<label
-                    >Список<select
+                    >Где искать<select
                       @change=${(e) => {
                         this.set({ category: e.target.value, lookup: '', parent: null });
                         this.load();
                       }}
                     >
-                      <option value="" disabled .selected=${!rows.length}>Выберите раздел</option>
                       ${pick(s.category, { discover: 'Обзор', favorites: 'Избранное', history: 'История', main: 'Главная', new: 'Новинки', editorial: 'Подборки редакции', genres: 'Жанры' })}
                     </select></label
                   >`
             }
           </div>`
+        : nothing
+    }
+    ${
+      s.category === 'favorites' && !s.lookup && !s.items.length
+        ? html`<button @click=${() => this.reset('favorites')}>Выбрать все любимые треки</button>`
         : nothing
     }
     ${
@@ -448,11 +479,10 @@ class AutomationEditor extends LitElement {
     const s = this.state,
       k = s.source;
     const canFreeze =
-      !this.native &&
-      (['favorites', 'history'].includes(k) ||
-        (s.items.length === 1 &&
-          ['playlist', 'release', 'artist', 'personal_playlist', 'recommendations'].includes(k)) ||
-        (k === 'search' && s.query.trim()));
+      ['favorites', 'history'].includes(k) ||
+      (s.items.length === 1 &&
+        ['playlist', 'release', 'artist', 'personal_playlist', 'recommendations'].includes(k)) ||
+      (k === 'search' && s.query.trim());
     const valid = (() => {
       try {
         makeConfig({ ...s, native: this.native, when: 'event', events: 'ok', parts: [this.part()] });
@@ -461,10 +491,10 @@ class AutomationEditor extends LitElement {
         return false;
       }
     })();
-    const opts = Object.entries(names).filter(([a]) =>
-      this.native
-        ? nativeTypes.includes(a)
-        : (!s.queue.length && s.policy === 'default') || !dedicated.includes(a),
+    const opts = Object.entries(names).filter(
+      ([a]) =>
+        (!this.native || nativeTypes.includes(a)) &&
+        ((!s.queue.length && s.policy === 'default') || !dedicated.includes(a)),
     );
     return html`<h3>${brand('music', 19)} Что включить</h3>
       ${s.queue.map(
@@ -495,7 +525,7 @@ class AutomationEditor extends LitElement {
           ${pick(k, Object.fromEntries(opts))}
         </select></label
       >
-      ${this.native ? html`<small>Команду получит одна Сберколонка. Подбор и состав очереди определяет её аккаунт. Для личной коллекции и фильтров выберите внешний плеер.</small>` : nothing}
+      ${this.native ? html`<small>SBoom запускает музыку на выбранной колонке или стереопаре по ID. Личные списки и подборки берутся из профиля Zvuk.</small>` : nothing}
       ${
         ['wave', 'personal'].includes(k)
           ? this.settings()
@@ -533,6 +563,7 @@ class AutomationEditor extends LitElement {
               </button>
               ${canFreeze ? html`<button ?disabled=${this.busy} @click=${() => this.saveSnapshot(k)}>Сохранить состав</button>` : nothing}
               ${k === 'tracks' ? html`<button ?disabled=${this.busy} @click=${() => this.saveSnapshot('queue')}>Текущий список</button>` : nothing}
+              ${k === 'tracks' && this.native ? html`<small>Сохранится загруженная часть музыкальной очереди SBoom.</small>` : nothing}
             </div>`
           : nothing
       }
@@ -551,7 +582,7 @@ class AutomationEditor extends LitElement {
                     @input=${(e) => this.set({ limit: e.target.value })}
                 /></label>
               </div>
-              ${s.policy !== 'default' ? html`<small>Треки с неизвестной маркировкой исключаются. Если ничего не подходит, запуск отменяется. Для радио, книг, подкастов и прямого запуска на Сберколонке снимите ограничение.</small>` : nothing}`
+              ${s.policy !== 'default' ? html`<small>Треки с неизвестной маркировкой исключаются. Если ничего не подходит, запуск отменяется. Для эфира, книг и подкастов снимите ограничение.</small>` : nothing}`
       }
       <div class="labels">
         ${this.exclusive ? nothing : this.check('shuffle', 'Перемешать')}${!this.native && k !== 'station' ? this.check('transcode', 'Перекодировать в MP3') : nothing}
@@ -568,9 +599,14 @@ class AutomationEditor extends LitElement {
   preview() {
     const s = this.state;
     let text = '',
+      needsGrant = false,
       error;
     try {
-      text = automationYaml(this.config(), s.mode);
+      const config = this.config();
+      needsGrant = !this.native || !directNative(config.actions[0].data);
+      if (this.native && needsGrant && this.info.sboom_personal === false)
+        throw Error('Для личных списков и подбора обновите SBoom.');
+      text = automationYaml(config, s.mode);
     } catch (e) {
       error = e.message;
     }
@@ -595,7 +631,7 @@ class AutomationEditor extends LitElement {
         }
       </div>
       ${error ? html`<p class="hint" role="status">${error}</p>` : html`<pre tabindex="0">${text}</pre>`}
-      ${!this.native && this.info.player !== s.player ? html`<div class="alert">Для запуска без пользователя разрешите этот плеер в настройках Zvuk из профиля администратора.</div>` : nothing}
+      ${needsGrant && this.info.player !== s.player ? html`<div class="alert">Для запуска без пользователя разрешите этот плеер в настройках Zvuk из профиля администратора.</div>` : nothing}
       <small
         >${s.mode === 'list' ? 'Добавьте элемент к существующему списку автоматизаций.' : s.mode === 'editor' ? 'Вставьте в YAML-редактор одной автоматизации HA.' : 'Вставьте в YAML-редактор одного действия.'}
         Настройки HA остаются без изменений.</small
@@ -626,7 +662,7 @@ class AutomationEditor extends LitElement {
             <label
               >Где воспроизвести<select id="player" @change=${(e) => this.changePlayer(e.target.value)}>
                 ${!this.outputs.some(([id]) => id === s.player) ? html`<option value="" selected disabled>Выберите плеер</option>` : nothing}
-                ${this.outputs.map(([id, name]) => html`<option value=${id} .selected=${id === s.player} ?disabled=${s.policy !== 'default' && this.hass.entities?.[id]?.platform === 'sboom_ha'}>${name}</option>`)}
+                ${this.outputs.map(([id, name]) => html`<option value=${id} .selected=${id === s.player}>${name}</option>`)}
               </select></label
             >
             <div class="output">${s.player}</div>

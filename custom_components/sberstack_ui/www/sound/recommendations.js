@@ -66,7 +66,7 @@ function waveOptions(host) {
   };
 }
 
-export function personal(host, options) {
+export function personal(host, options, automation) {
   return html`<h3>Личные рекомендации</h3>
     <small>Поток учитывает настроение, энергию, популярность и прослушанные или пропущенные треки.</small>
     <div class="settings">
@@ -96,6 +96,7 @@ export function personal(host, options) {
       >
         Мой поток
       </button>
+      ${automation?.(host, () => waveOptions(host)) ?? nothing}
       ${host.queue?.personal ? html`<button ?disabled=${host.busy} @click=${() => host.action('configure', { options: waveOptions(host) })}>Применить со следующего трека</button>` : nothing}
     </div>`;
 }

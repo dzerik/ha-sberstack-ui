@@ -46,7 +46,10 @@ test('mix ordered objects and preserve repeat tracks', () => {
   assert.deepEqual(config.conditions[0].weekday, ['mon', 'tue']);
   assert.equal(config.actions[0].data.limit, 7);
   assert.match(automationYaml(config), /genres:/);
-  assert.throws(() => makeConfig({ ...state, parts, native: true }));
+  assert.deepEqual(makeConfig({ ...state, parts, native: true }).actions[0].data.sources, parts);
+  assert.throws(() =>
+    makeConfig({ ...state, parts: [{ source: 'chapter', content_id: '1' }], native: true }),
+  );
   assert.throws(() =>
     makeConfig({ ...state, parts: [{ source: 'station', content_id: '3' }], policy: 'kids' }),
   );
@@ -90,7 +93,12 @@ async function launch(t, w = 1260) {
       callWS: async (m) => {
         window.calls.push(m);
         if (m.type === 'zvuk/automation_catalogue')
-          return { player: 'media_player.kitchen', waves: [{ id: '6', title: 'Джаз' }], searches: ['AC/DC'] };
+          return {
+            sboom_personal: true,
+            player: 'media_player.kitchen',
+            waves: [{ id: '6', title: 'Джаз' }],
+            searches: ['AC/DC'],
+          };
         if (m.type === 'zvuk/account')
           return { connected: true, revision: 'r', playlists: [{ id: '22', title: 'Живой плейлист' }] };
         if (m.type === 'zvuk/search') {
@@ -121,8 +129,39 @@ test('real sources, several genres, output restrictions, no service call', async
   await page.locator('#states').selectOption('binary_sensor.hall');
   assert.match(await out.innerText(), /binary_sensor\.hall/);
   await page.locator('#player').selectOption('media_player.boom');
-  assert.equal(await page.locator('#source option[value=personal]').count(), 0);
+  assert.equal(await page.locator('#source').inputValue(), 'personal');
+  assert.match(await out.innerText(), /media_player\.boom[\s\S]*personal[\s\S]*rock[\s\S]*metal/);
+  assert.match(await page.locator('dialog').innerText(), /разрешите этот плеер/);
+  await page.locator('#source').selectOption('favorites');
+  assert.match(await out.innerText(), /source: "favorites"/);
+  assert.doesNotMatch(await out.innerText(), /content_id|track_ids|genres/);
+  assert.equal(await page.locator('#lookup').count(), 0);
+  await page.locator('#policy').selectOption('clean');
+  await page.getByText('Перемешать', { exact: true }).click();
+  assert.match(await out.innerText(), /content_filter: "clean"[\s\S]*shuffle: true/);
+  await page.locator('#policy').selectOption('default');
+  await page.locator('#source').selectOption('playlist');
+  assert.equal(await page.getByLabel('Где искать').count(), 1);
   assert.equal(await page.locator('pre').count(), 0);
+  await page.getByLabel('Где искать').selectOption('favorites');
+  await page.getByText('Выбрать все любимые треки', { exact: true }).click();
+  assert.equal(await page.locator('#source').inputValue(), 'favorites');
+  assert.match(await out.innerText(), /source: "favorites"/);
+  await page.evaluate(() => {
+    const state = window.el.hass.states['media_player.boom'];
+    state.attributes.pair_id = 'test';
+    window.el.hass = {
+      ...window.el.hass,
+      callWS: async (m) =>
+        m.type === 'sboom/radio' && m.pair_id === 'test' && m.action === 'status'
+          ? { tracks: [{ id: '12' }, { id: '34' }] }
+          : {},
+    };
+  });
+  await page.locator('#source').selectOption('tracks');
+  await page.getByText('Текущий список', { exact: true }).click();
+  await page.waitForFunction(() => window.el.state.manual === '12, 34');
+  assert.match(await out.innerText(), /track_ids:[\s\S]*12[\s\S]*34/);
   assert.deepEqual(errors, []);
 });
 test('speech and unknown queue kinds never become music IDs', async () => {
@@ -180,10 +219,14 @@ test('keep age restriction when changing source or target', async (t) => {
   const { page, errors } = await launch(t, 375);
   await page.locator('#policy').selectOption('kids');
   assert.equal(await page.locator('#source option[value=station]').count(), 0);
-  assert.ok(await page.locator('#player option[value="media_player.boom"]').evaluate((el) => el.disabled));
+  await page.locator('#player').selectOption('media_player.boom');
+  assert.match(await page.locator('pre').innerText(), /favorites[\s\S]*content_filter: "kids"/);
+  assert.equal(await page.locator('#source option[value=station]').count(), 0);
   await page.locator('#source').selectOption('personal');
   assert.match(await page.locator('pre').innerText(), /content_filter: "kids"/);
   await page.locator('#policy').selectOption('default');
+  assert.equal(await page.locator('#source option').count(), 21);
+  await page.locator('#player').selectOption('media_player.kitchen');
   assert.ok(await page.locator('#player option[value="media_player.boom"]').evaluate((el) => !el.disabled));
   assert.equal(await page.locator('#source option[value=station]').count(), 1);
   assert.deepEqual(errors, []);

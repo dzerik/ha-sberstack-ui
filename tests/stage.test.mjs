@@ -159,6 +159,18 @@ test('two cards for a single speaker use one subscription until the last disconn
   assert.deepEqual(await p.evaluate(() => calls), ['subscribe', 'unsubscribe']);
 });
 
+test('open My Flow automation from the recommendation controls, keeping filters', async (t) => {
+ const p=await room(t);
+ await p.evaluate(()=>{ha.services.zvuk={play:{}};panel.hass={...ha}});
+ await p.getByLabel('Сущность').selectOption('media_player.max');
+ await p.getByRole('tab',{name:'Подбор'}).click();
+ await p.getByLabel('Язык треков').selectOption('foreign');
+ await p.getByRole('button',{name:'В автоматизацию · Мой поток'}).click();
+ const preview=p.locator('sberstack-automation pre');
+ await preview.waitFor();
+ assert.match(await preview.innerText(),/personal[\s\S]*foreign/);
+ assert.equal(await p.evaluate(()=>calls.filter(m=>m.action==='personal'||m.action==='start').length),0);
+});
 test('open real editor from both the catalogue menu and Instruments, leave playback unchanged', async (t) => {
  const p=await room(t);
  await p.evaluate(()=>{ha.services.zvuk={play:{}};panel.hass={...ha}});

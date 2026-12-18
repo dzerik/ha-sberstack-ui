@@ -25,7 +25,16 @@ export const names = {
   podcast: 'Подкаст',
   episode: 'Выпуск',
 };
-export const nativeTypes = ['track', 'artist', 'release', 'playlist', 'book', 'podcast', 'search'];
+export const nativeTypes = Object.keys(names).filter((k) => !['station', 'chapter', 'episode'].includes(k));
+export function directNative(data) {
+  return (
+    ['track', 'artist', 'release', 'playlist', 'book', 'podcast', 'search'].includes(data?.source) &&
+    !data.content_ids &&
+    !data.limit &&
+    !data.shuffle &&
+    !data.content_filter
+  );
+}
 export const dedicated = ['book', 'chapter', 'podcast', 'episode', 'station'];
 export const noId = [
   'favorites',
@@ -108,13 +117,12 @@ export function makeConfig(s) {
         ids.length && ids.length <= 2000 && ids.every((v) => digits.test(v)),
         'Выберите объект или введите ID',
       );
-    if (s.native)
-      check(nativeTypes.includes(p.source) && !p.content_ids && !p.resume, 'Недоступно на Сберколонке');
+    if (s.native) check(nativeTypes.includes(p.source) && !p.resume, 'Недоступно на Сберколонке');
     if (dedicated.includes(p.source)) single = true;
     if (p.source === 'search') check(p.query?.trim() && p.query.length <= 200, 'Введите поисковый запрос');
   }
   const data = { player: s.player, ...(parts.length === 1 ? parts[0] : { sources: parts }) };
-  if (single || s.native)
+  if (single)
     check(
       parts.length === 1 && !s.limit && !s.shuffle && (!s.policy || s.policy === 'default'),
       'Этому источнику нужен отдельный запуск без фильтров',

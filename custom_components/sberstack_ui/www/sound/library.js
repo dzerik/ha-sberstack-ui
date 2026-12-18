@@ -1,6 +1,6 @@
 await import('./menu.js' + new URL(import.meta.url).search);
 const v = new URL(import.meta.url).search;
-const {requestAutomation, automationIcon}=await import('./automation.js'+v);
+const {requestAutomation, automationIcon, flowAutomation}=await import('./automation.js'+v);
 const { html, css, formatPosition, base, controls, define, LitElement, nothing, icon } = await import(
   '../ui.js' + v
 );
@@ -606,9 +606,9 @@ class Library extends LitElement {
           }}
         >
           Включить подбор</button
-        >${this.modules.zvuk && this.native ? html`<button ?disabled=${this.busy} @click=${() => this.action('personal')}>Мой поток</button>` : nothing}
+        >${this.modules.zvuk && this.native ? html`<button ?disabled=${this.busy} @click=${() => this.action('personal')}>Мой поток</button>${flowAutomation(this)}` : nothing}
       </div>
-      ${this.modules.zvuk && !this.native ? personal(this, options) : nothing}
+      ${this.modules.zvuk && !this.native ? personal(this, options, flowAutomation) : nothing}
       ${this.modules.zvuk ? suggestions(this) : nothing}`;
   }
   renderProfile() {
@@ -906,7 +906,7 @@ class Library extends LitElement {
     if (s === 'queue') return this.renderQueue();
     if (s === 'radio')
       return html`${this.renderRadio()}
-       ${this.data?.tracks?.length && this.hass.services?.zvuk?.play && !this.native ? html`<button @click=${()=>requestAutomation(this,{track_ids:this.data.tracks.map(t=>t.id??t.track_id)})}>${icon('',automationIcon)} В автоматизацию</button>`:nothing}${
+       ${this.data?.tracks?.length && this.hass.services?.zvuk?.play ? html`<button @click=${()=>requestAutomation(this,{track_ids:this.data.tracks.map(t=>t.id??t.track_id)})}>${icon('',automationIcon)} В автоматизацию</button>`:nothing}${
         !this.mix && this.resume?.ids?.length
           ? html`<h3>${this.resume.title}</h3>
               ${this.data?.tracks?.map((t) => this.row(t, 'track'))}`

@@ -2,6 +2,7 @@ await import('./item.js' + new URL(import.meta.url).search);
 /** Личный Zvuk. Панель и карточка используют одну сессию текущего пользователя HA. */
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, nothing, base, controls, define, brand } = await import('../ui.js' + version);
+const { flowAutomation } = await import('./automation.js' + version);
 const { choiceStyles } = await import('./styles.js' + version);
 
 const { sequenceFrom, isCurrent } = await import('./music.js' + version);
@@ -784,6 +785,7 @@ class StackAccount extends LitElement {
       >
         ${brand('music', 20)} Мой поток
       </button>
+      ${this.playable && this.canOpenActions ? flowAutomation(this) : nothing}
       <sberstack-tabs
         label="Личная музыка"
         .items=${items}

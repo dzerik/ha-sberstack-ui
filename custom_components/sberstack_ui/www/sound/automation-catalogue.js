@@ -79,6 +79,12 @@ export async function catalogue(hass, kind, query, category, parent, offset = 0)
 export async function snapshot(hass, source, id) {
   const ids = [];
   if (source === 'queue') {
+    if (hass.entities?.[id]?.platform === 'sboom_ha') {
+      const { destination } = await import('../music.js' + new URL(import.meta.url).search);
+      const target = await destination(hass, id);
+      const queue = await hass.callWS({ type: 'sboom/radio', action: 'status', ...target });
+      return (queue.tracks || []).map((row) => String(row.id));
+    }
     const current = await hass.callWS({ type: 'zvuk/queue', action: 'status', player: id });
     if (current.media_kind !== 'track') throw Error('not_music');
     return current.track_ids;
