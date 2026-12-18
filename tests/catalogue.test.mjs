@@ -1042,3 +1042,36 @@ test('return from Alice to a transferred SBoom queue selects the source with no 
     [],
   );
 });
+
+test('native transfer from a fresh browser retains the original queue on Alice', async (t) => {
+  const p = await boot(t, { zvuk: true, sboom_ha: true });
+  await p.evaluate(() => {
+    const source = ha.states['media_player.pair'];
+    source.state = 'playing';
+    Object.assign(source.attributes, {
+      provider: 'zvuk',
+      media_content_id: '42',
+      media_position: 17,
+      supported_features: 4096 | 512,
+    });
+    const old = window.ws;
+    window.ws = async (m) => {
+      if (m.type === 'sboom/queue') return { queue: ['41', '42', '43'].map((track_id) => ({ track_id })) };
+      return old(m);
+    };
+    panel.hass = { ...ha };
+  });
+  const pick = p.getByLabel('Сущность');
+  await pick.selectOption('media_player.pair');
+  await p.getByRole('button', { name: 'Передать', exact: true }).click({ timeout: 2000 });
+  const dialog = p.getByRole('dialog');
+  await dialog.getByRole('radio', { name: /Станция Макс/ }).check({ timeout: 2000 });
+  await dialog.getByRole('button', { name: 'Подтвердить' }).click({ timeout: 2000 });
+  await p.waitForFunction(() => panel.output === 'media_player.max', {}, { timeout: 2000 });
+  assert.deepEqual(await p.evaluate(() => calls.find((m) => m.action === 'transfer').track_ids), [
+    '42',
+    '43',
+  ]);
+  await p.getByRole('button', { name: /Открыть очередь.*Стереопара/ }).click({ timeout: 1800 });
+  assert.equal(await pick.inputValue(), 'media_player.pair');
+});

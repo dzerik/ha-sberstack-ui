@@ -544,6 +544,19 @@ define(
         await h.callWS(command);
         if (this.isConnected && this.owner === owner) {
           if (origin) recordSource(this, origin, destination);
+          else if (command.track_ids) {
+            recordSource(
+              this,
+              {
+                kind: 'queue',
+                section: 'queue',
+                title: this.t('Очередь колонки', 'Speaker queue'),
+                track: command.track_id,
+                speaker: player,
+              },
+              destination,
+            );
+          }
           if (this.full || this.selectable) this.choose(destination);
           this.notify({
             type: 'success',
