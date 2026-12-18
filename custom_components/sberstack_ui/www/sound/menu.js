@@ -4,6 +4,7 @@ const q = new URL(import.meta.url).search;
 const { LitElement, html, css, base, controls, define, icon, nothing } = await import('../ui.js' + q);
 await Promise.all(['item', 'account', 'zvuk-actions'].map((name) => import('./' + name + '.js' + q)));
 
+const {requestAutomation, automationIcon} = await import('./automation.js'+q);
 class MusicMenu extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -111,6 +112,7 @@ class MusicMenu extends LitElement {
             ></sberstack-sound-account>`
           : html`
               ${track ? this.command('Слушать', 'M7 4v16l13-8Z', this.play) : this.command('Открыть', 'M8 5l7 7-7 7', this.openItem)}
+              ${this.hass?.services?.zvuk?.play ? this.command('В автоматизацию', automationIcon, () => requestAutomation(this,item)) : nothing}
               ${track && this.related ? this.command('Похожие треки', 'M3 9v6m4-10v14M11 3v18m4-13v8m4-10v12', this.related) : nothing}
               ${track && this.enqueue ? this.command('В очередь', 'M3 5h14M3 10h10M3 15h7m7-3v9m-4-4h8', this.enqueue) : nothing}
               ${

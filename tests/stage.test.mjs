@@ -158,3 +158,20 @@ test('two cards for a single speaker use one subscription until the last disconn
   await p.evaluate(() => cardTwo.remove());
   assert.deepEqual(await p.evaluate(() => calls), ['subscribe', 'unsubscribe']);
 });
+
+test('open real editor from both the catalogue menu and Instruments, leave playback unchanged', async (t) => {
+ const p=await room(t);
+ await p.evaluate(()=>{ha.services.zvuk={play:{}};panel.hass={...ha}});
+ await p.getByLabel('Сущность').selectOption('media_player.max');
+ await p.getByRole('button',{name:'Действия · Рок'}).first().click();
+ await p.getByText('В автоматизацию',{exact:true}).first().click();
+ const preview=p.locator('sberstack-automation pre');
+ await preview.waitFor();
+ assert.match(await preview.innerText(),/playlist[\s\S]*25/);
+ await p.keyboard.press('Escape');
+ await p.getByRole('tab',{name:'Инструменты'}).click();
+ await p.getByText('В автоматизацию',{exact:true}).first().click();
+ await preview.waitFor();
+ assert.match(await preview.innerText(),/favorites/);
+ assert.equal(await p.evaluate(()=>calls.filter(m=>m.action==='start'||m.type==='zvuk/station').length),0);
+});

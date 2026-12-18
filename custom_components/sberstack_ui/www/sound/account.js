@@ -1100,6 +1100,7 @@ class StackAccount extends LitElement {
         )}
         ${this._caption(list, 'playlist')}
       </div>
+      ${this.hass?.services?.zvuk?.play && !this._draft ? html`<button class="action" @click=${()=>this.dispatchEvent(new CustomEvent('zvuk-automation',{detail:{...list,kind:'personal_playlist'},bubbles:true,composed:true}))}>В автоматизацию</button>` : nothing}
       ${this._playlistTools()}
       <div
         @open=${(event) => {

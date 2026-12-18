@@ -3,6 +3,7 @@ await import('./menu.js' + new URL(import.meta.url).search);
 const version = new URL(import.meta.url).search;
 const { LitElement, html, css, base, icon, define, nothing } = await import('../ui.js' + version);
 const { playbackFor } = await import('../card-config.js' + version);
+const {requestAutomation, automationIcon}=await import('./automation.js'+version);
 const { recordSource, queueSource } = await import('../outputs.js' + version);
 const { musicItem, sequenceFrom, bindEntries, playZvukTrack, isCurrent } = await import(
   './music.js' + version
@@ -652,6 +653,7 @@ class Explorer extends LitElement {
             <sberstack-sound-tile .item=${{ ...item, type }} .shape=${type === 'artist' ? 'round' : 'square'}>
             </sberstack-sound-tile>
             ${labels[type] ? this._more(item, type) : nothing}
+            ${type==='station' && this.hass.services?.zvuk?.play ? html`<button class="more" title="В автоматизацию" aria-label=${'В автоматизацию · '+item.title} @click=${()=>requestAutomation(this,{...item,kind:type})}>${icon('',automationIcon)}</button>`:nothing}
           </div>`,
       )}
     </div>`;

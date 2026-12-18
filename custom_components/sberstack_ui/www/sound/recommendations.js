@@ -1,7 +1,7 @@
 /** Extra recommendation controls share the library's per-output request guard. */
 const version = new URL(import.meta.url).search;
 const { html, css, nothing } = await import('../ui.js' + version);
-const genres = {
+export const genres = {
   rock: 'Рок',
   metal: 'Метал',
   indie: 'Инди',

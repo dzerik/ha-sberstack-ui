@@ -1,6 +1,7 @@
 await import('./menu.js' + new URL(import.meta.url).search);
 const v = new URL(import.meta.url).search;
-const { html, css, formatPosition, base, controls, define, LitElement, nothing } = await import(
+const {requestAutomation, automationIcon}=await import('./automation.js'+v);
+const { html, css, formatPosition, base, controls, define, LitElement, nothing, icon } = await import(
   '../ui.js' + v
 );
 const { destination } = await import('../music.js' + v);
@@ -670,6 +671,9 @@ class Library extends LitElement {
       >
         <sberstack-music-item .kind=${kind} .item=${item}></sberstack-music-item>
       </button>
+      ${['chapter','episode','book','podcast'].includes(kind) && this.hass.services?.zvuk?.play ? html`
+        <button title="В автоматизацию" aria-label=${'В автоматизацию · '+item.title}
+          @click=${()=>requestAutomation(this,{...item,kind})}>${icon('',automationIcon)}</button>` : nothing}
       ${track && this.native && canPlay ? html`<button aria-label=${'В очередь · ' + item.title} ?disabled=${this.busy} @click=${() => this.enqueue(item.id)}>+</button>` : nothing}
       ${
         track || (!play && !['book', 'podcast'].includes(kind))
@@ -901,7 +905,8 @@ class Library extends LitElement {
     if (s === 'tools' && !this.native) return this.externalTools();
     if (s === 'queue') return this.renderQueue();
     if (s === 'radio')
-      return html`${this.renderRadio()}${
+      return html`${this.renderRadio()}
+       ${this.data?.tracks?.length && this.hass.services?.zvuk?.play && !this.native ? html`<button @click=${()=>requestAutomation(this,{track_ids:this.data.tracks.map(t=>t.id??t.track_id)})}>${icon('',automationIcon)} В автоматизацию</button>`:nothing}${
         !this.mix && this.resume?.ids?.length
           ? html`<h3>${this.resume.title}</h3>
               ${this.data?.tracks?.map((t) => this.row(t, 'track'))}`
@@ -934,6 +939,9 @@ class Library extends LitElement {
       ${this.busy && !this.data && !this.account && !this.home ? html`<sberstack-state kind="busy" message="Подождите…"></sberstack-state>` : nothing}
       ${this.error ? html`<div role="alert">${this.error} <button @click=${this.init}>Обновить</button></div>` : nothing}
       <sberstack-toast></sberstack-toast>
+      ${this.section==='tools' && this.modules.zvuk && this.hass.services?.zvuk?.play ? html`
+        <button class="action" @click=${()=>requestAutomation(this)}>
+        ${icon('',automationIcon)} В автоматизацию</button>` : nothing}
       ${this.renderActions()} ${this.body()}
     </div>`;
   }

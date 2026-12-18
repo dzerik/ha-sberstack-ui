@@ -155,7 +155,7 @@ export const groups = [
     'Инструменты колонки',
     'SBoom',
     'Перенести команды с явной целью. Генерация действий HA и управление устройством имеют разные последствия.',
-    'sboom-tools sboom-actions sberstack-sound-tools sberstack-sound-actions',
+    'sboom-tools sboom-actions sberstack-sound-tools sberstack-sound-actions sberstack-automation',
   ),
   group(
     'domain',

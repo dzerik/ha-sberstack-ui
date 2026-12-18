@@ -10,6 +10,7 @@ const { modulesFor } = await import('./model.js' + q);
 const { speakerOrder } = await import('./sound/music.js' + q);
 const { destination } = await import('./music.js' + q);
 const { style } = await import('./stage-style.js' + q);
+await import('./sound/automation.js'+q);
 const labels = {
   catalog: ['Каталог', 'Discover'],
   library: ['Библиотека', 'Library'],
@@ -90,6 +91,7 @@ define(
       snapshot: { state: true },
       address: { state: true },
       tools: { state: true },
+      automation: { state: true },
       targets: { state: true },
       transcode: { state: true },
     };
@@ -873,6 +875,12 @@ define(
       }));
       return html`<div
         class=${this.full ? 'scene' : 'inline'}
+        @zvuk-automation=${(e) => {
+          if (this.providers.zvuk && this.hass.services?.zvuk?.play) {
+            e.stopPropagation();
+            this.automation = e.detail || {};
+          }
+        }}
         @play-origin=${(e) => {
           if (e.detail.entity === this.entity) {
             this.origin = e.detail.source;
@@ -907,6 +915,9 @@ define(
               ? this.catalogue()
               : html`${this.deck()}${this.recovery()}`
         }
+        ${this.automation ? html`<sberstack-automation .hass=${this.hass} .modules=${this.providers}
+          .entity=${this.entity} .item=${this.automation}
+          @dismiss=${()=>this.automation=null}></sberstack-automation>` : nothing}
         ${this.transferMenu()}
         <sberstack-toast></sberstack-toast>
       </div>`;

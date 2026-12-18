@@ -7,6 +7,7 @@ const { choiceStyles } = await import('./styles.js' + version);
 const { targetFields } = await import('./target.js' + version);
 const { musicYaml, playData, playOnDevice, weekdays } = await import('./music.js' + version);
 
+const { requestAutomation } = await import('./automation.js'+version);
 function keyFor(target) {
   return target.pair_id ? 'pair:' + target.pair_id : 'entry:' + target.entry_id;
 }
@@ -207,6 +208,9 @@ class StackActions extends LitElement {
               ></sberstack-sound-zvuk-actions>`
             : nothing
         }
+        ${this.hass?.services?.zvuk?.play ? html`<button class="action"
+          @click=${() => { this.renderRoot.querySelector('dialog').close(); requestAutomation(this, this.item); }}>
+          В автоматизацию</button>` : nothing}
         <label
           >Где воспроизвести
           <select @change=${(e) => this._choose(e.target.value)} ?disabled=${this._busy}>
