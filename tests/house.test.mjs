@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { gallery } from './browser.mjs';
 
+test('Салют открывается при блокировке log-view.js и регистрирует прежний тег журнала', async t => {
+  const { page, errors } = await gallery(t, {blank:true});
+  await page.route(/\/log-view\.js(?:\?|$)/, route => route.abort('blockedbyclient'));
+  const registered = await page.evaluate(async () => {
+    await import('/custom_components/sberstack_ui/www/house/index.js?v=filtered');
+    return ['sberstack-house', 'sberstack-house-log-view'].map(tag => Boolean(customElements.get(tag)));
+  });
+  assert.deepEqual(registered, [true, true]);
+  assert.deepEqual(errors, []);
+});
+
 async function open(t, pageName = 'home') {
   const { page, errors } = await gallery(t, {blank:true});
   t.after(() => assert.deepEqual(errors, []));
