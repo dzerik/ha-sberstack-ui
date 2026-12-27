@@ -82,7 +82,8 @@ define(
           if (!customElements.get(tag)) throw Error('Missing component');
           this.content = document.createElement(tag);
         })
-        .catch(() => {
+        .catch((err) => {
+          console.error('[sberstack] Failed to load section:', folder, err);
           if (this.identity === generation) this.failed = true;
         });
     }
