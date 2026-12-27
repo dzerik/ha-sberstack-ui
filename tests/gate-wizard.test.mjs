@@ -690,3 +690,14 @@ test(`Мастер · rule rejects stale preview and keeps one time addition`, a
   await page.getByRole('button', { name: 'Далее' }).waitFor({ state: 'visible' });
   assert.deepEqual(await page.evaluate('window.added'), []);
 });
+
+
+test('Входящий звонок домофона подписан в списке связей на обоих языках', async (t) => {
+  const { page, errors } = await gallery(t, { blank: true });
+  const labels = await page.evaluate(async () => {
+    const { linkRoleLabel } = await import('/custom_components/sberstack_ui/www/gate/link-roles.js');
+    return ['ru', 'en'].map(language => linkRoleLabel({ language }, 'incoming_call').text);
+  });
+  assert.deepEqual(labels, ['Входящий звонок', 'Incoming call']);
+  assert.deepEqual(errors, []);
+});
