@@ -312,7 +312,14 @@ test("tab navigation separates focus from activation and switches change only on
   assert.deepEqual(await page.evaluate(() => calls.find(c => c.type === "switch-service").args),
     ["switch", "turn_off", { entity_id: "switch.one_at_home" }]);
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.locator('[role="tablist"][aria-orientation="horizontal"]').waitFor();
+  // Both layouts are horizontal. Wait for the compact controls and the tabs'
+  // ResizeObserver to reveal the selected tab before measuring its position.
+  await page.locator('button[aria-controls="quick-settings"]').waitFor();
+  await page.waitForFunction(tab => {
+    const { left, right, width } = tab.getBoundingClientRect();
+    return width > 0 && left >= 0 && right <= window.innerWidth;
+  }, await section(page).elementHandle());
+  assert.equal(await tabs.getAttribute("aria-orientation"), "horizontal");
   const bounds = await section(page).boundingBox();
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
   await section(page).focus();
