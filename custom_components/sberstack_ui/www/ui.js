@@ -61,6 +61,7 @@ const paths = {
   speech: 'M3 4h18v13H10l-6 4v-4H3zM7 10h10',
   status: 'M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 3v.2',
   link: 'M9 15l6-6m-5-3 2-2a6 6 0 0 1 8 8l-3 3m-3 3-2 2a6 6 0 0 1-8-8l3-3',
+  pause: 'M8 5v14M16 5v14',
   delete: 'M4 6h16M9 6V3h6v3m-10 0 1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13m-9 5v5m4-5v5',
   plus: 'M4 12h16M12 4v16',
   refresh: 'M3 11a9 9 0 0 1 16-5l2 3M21 4v5h-5M21 13a9 9 0 0 1-16 5l-2-3m0 5v-5h5',

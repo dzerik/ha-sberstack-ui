@@ -394,6 +394,11 @@ class SberSelection extends LitElement {
           })}
         </select>
         ${current ? html`<small>${selected}</small>` : ''}
+        ${slot.suggestion_reason === 'ambiguous' && !selected
+          ? html`<small>${this._text('choose_sensor')}</small>`
+          : selected && selected === slot.suggested && slot.suggestion_reason === 'channel'
+            ? html`<small>${this._text('same_channel')}</small>`
+            : ''}
       </div>
     </div>`;
   }

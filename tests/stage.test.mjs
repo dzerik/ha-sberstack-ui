@@ -187,3 +187,34 @@ test('open real editor from both the catalogue menu and Instruments, leave playb
  assert.match(await preview.innerText(),/favorites/);
  assert.equal(await p.evaluate(()=>calls.filter(m=>m.action==='start'||m.type==='zvuk/station').length),0);
 });
+
+test('music panel and standalone lyrics card share the same renderer, clock preference and target', async (t) => {
+  const page = await room(t);
+  await page.evaluate(() => {
+    const original = ha.callWS;
+    ha.callWS = async (msg) =>
+      msg.type === 'zvuk/current' && msg.lyrics
+        ? {
+            track_id: '42',
+            lines: [
+              { start: 0, text: 'Проверка панели' },
+              { start: 135, text: 'Следующая строка' },
+            ],
+          }
+        : original(msg);
+    ha.states['media_player.max'].attributes.media_content_id = '/api/zvuk/stream.mp3?demo=ticket';
+    panel.hass = { ...ha };
+  });
+  await page.getByLabel('Сущность').selectOption('media_player.max');
+  await page.getByRole('tab', { name: 'Караоке' }).click();
+  const surface = page.locator('sberstack-panel sberstack-karaoke');
+  await surface.locator('.lyra-active').filter({ hasText: 'Проверка панели' }).waitFor();
+  await page.evaluate(() => add('lyrics', { entity: 'media_player.max' }));
+  const card = page.locator('sberstack-lyrics sberstack-karaoke');
+  await card.getByRole('button', { name: 'Синхронизация' }).click();
+  await card.getByRole('button', { name: 'Показать на 100 мс раньше' }).click();
+  await surface.getByRole('button', { name: 'Синхронизация' }).click();
+  await surface.getByText('+100 мс', { exact: true }).waitFor();
+  assert.equal(await page.locator('sberstack-karaoke').count(), 2);
+  assert.equal(await page.evaluate(() => calls.filter(Array.isArray).length), 0);
+});

@@ -1,5 +1,6 @@
 const q = new URL(import.meta.url).search;
 const { html, css, base, controls, define, LitElement, nothing, icon } = await import('./ui.js' + q);
+const { coverURL } = await import('./deck/playback.js' + q);
 const { styles } = await import('./music-style.js' + q);
 const { tr, issue, isZvukStream } = await import('./card-config.js' + q);
 const { modulesFor } = await import('./model.js' + q);
@@ -27,16 +28,6 @@ function lyricPreferences(key) {
   return options;
 }
 
-function position(state) {
-  const a = state.attributes;
-  const elapsed =
-    state.state === 'playing' ? Math.max(0, Date.now() - Date.parse(a.media_position_updated_at)) || 0 : 0;
-  return Math.min(
-    a.media_duration || Infinity,
-    Math.max(0, (Number(a.media_position) || 0) + elapsed / 1000),
-  );
-}
-
 // The display registry does not contain config_entry_id. Never guess a speaker by its name.
 export async function destination(hass, id) {
   const pair = hass.states[id]?.attributes.pair_id;
@@ -58,6 +49,7 @@ define(
       error: { state: true },
       lyrics: { state: true },
       lyricOptions: { state: true },
+      cover: { state: true },
     };
     static styles = [
       base,
@@ -103,8 +95,6 @@ define(
       window.removeEventListener('storage', this.syncLyrics);
       window.removeEventListener('sberstack-lyrics-change', this.syncLyrics);
       this.preferenceKey = null;
-      clearInterval(this.timer);
-      this.timer = null;
       this.identity = null;
     }
     key() {
@@ -129,11 +119,13 @@ define(
       }
       const key = this.key();
       if (key !== this.identity) {
+        if (this.kind === 'lyrics' && !customElements.get('sberstack-karaoke')) this.prepareKaraoke();
         this.identity = key;
         this.revision = (this.revision ?? 0) + 1;
         this.busy = false;
         this.error = false;
         this.lyrics = null;
+        this.cover = null;
         if (
           this.kind === 'lyrics' &&
           this.attrs.media_content_id &&
@@ -141,25 +133,6 @@ define(
         )
           this.loadLyrics();
       }
-      const tick =
-        this.kind === 'lyrics' &&
-        this.state?.state === 'playing' &&
-        this.attrs.media_position_updated_at &&
-        this.isConnected;
-      if (tick && !this.timer) this.timer = setInterval(() => this.requestUpdate(), 160);
-      if (!tick && this.timer) {
-        clearInterval(this.timer);
-        this.timer = null;
-      }
-    }
-    updated() {
-      const line = this.shadowRoot.querySelector('.line.active');
-      if (line && line !== this.line) {
-        const list = line.parentElement;
-        list.scrollTop +=
-          line.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight * 0.35;
-      }
-      this.line = line;
     }
     async perform(work, done) {
       if (this.busy || !this.state || issue(this.hass, this.kind, this.config)) return;
@@ -203,6 +176,11 @@ define(
           @change=${(e) => this.command('volume_set', { volume_level: e.target.valueAsNumber / 100 })}
         /><output>${v}%</output></label
       >`;
+    }
+    prepareKaraoke() {
+      import('./sound/karaoke.js' + q).catch(() => {
+        if (this.isConnected && this.kind === 'lyrics') this.error = true;
+      });
     }
     loadLyrics() {
       const track_id = String(this.attrs.media_content_id);
@@ -271,10 +249,16 @@ define(
     }
     karaoke() {
       const lines = this.lyrics?.lines ?? [];
-      const offset = Number(this.lyrics?.offset) || 0;
-      const time = position(this.state) + offset;
-      const active = lines.findLastIndex((l) => Number.isFinite(l.start) && l.start <= time);
-      return html`<b>${this.attrs.media_title}</b><small>${this.attrs.friendly_name}</small>
+      return html`<sberstack-karaoke
+        .song=${this.lyrics}
+        .player=${this.state}
+        .locale=${this.hass.language}
+        .owner=${this.hass.user?.id}
+        .seekable=${this.can('media_seek') && !this.busy}
+        .cover=${this.coverURL || ''}
+        @seek-line=${(e) => this.command('media_seek', { seek_position: e.detail })}
+        @need-artwork=${this.lookupArtwork}
+      >
         ${this.lyricSettings()}
         ${
           this.lyrics?.source === 'LRCLIB'
@@ -287,22 +271,25 @@ define(
             : nothing
         }
         ${!lines.length && !this.busy && !this.error ? this.t('Текст недоступен', 'Lyrics unavailable') : nothing}
-        <div class="verses">
-          ${lines.map((l, i) => {
-            const seek = Math.max(0, Math.floor(l.start - offset));
-            const enabled =
-              Number.isFinite(l.start) &&
-              this.can('media_seek') &&
-              seek <= (this.attrs.media_duration || Infinity);
-            return html`<button
-              class=${i === active ? 'line active' : 'line'}
-              ?disabled=${!enabled}
-              @click=${() => this.command('media_seek', { seek_position: seek })}
-            >
-              ${i === active && l.words?.length ? l.words.map((w) => (time >= w.start && time < w.end ? html`<mark>${w.text}</mark>` : w.text)) : l.text}
-            </button>`;
-          })}
-        </div>`;
+      </sberstack-karaoke>`;
+    }
+    get coverURL() {
+      return coverURL(this.attrs.entity_picture || this.lyrics?.cover_url || this.cover);
+    }
+    async lookupArtwork() {
+      const id = String(this.lyrics?.track_id ?? '');
+      if (this.coverURL || !/^[1-9][0-9]{0,19}$/.test(id)) return;
+      const revision = this.revision;
+      try {
+        const meta = await this.hass.callWS({
+          type: this.native ? 'sboom/track_meta' : 'zvuk/track_meta',
+          ids: [id],
+        });
+        if (this.isConnected && this.revision === revision)
+          this.cover = meta?.tracks?.find((track) => String(track.id) === id)?.cover_url;
+      } catch {
+        // Keep the text readable even if no artwork is available.
+      }
     }
     speaker() {
       const a = this.attrs;

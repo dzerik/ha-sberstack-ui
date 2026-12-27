@@ -19,7 +19,7 @@ export function sections({ admin, modules = {} }) {
   if (admin === true && modules.sber_mqtt_bridge === true) ids.push('bridge');
   if (
     admin &&
-    ((modules.homeChecks ?? modules.sberhome) || (modules.bridgeChecks ?? modules.sber_mqtt_bridge))
+    ((modules.homeChecks ?? modules.sberhome) || (modules.bridgeChecks ?? modules.sber_mqtt_bridge) || modules.zvukChecks)
   )
     ids.push('diagnostics');
   return ids;
@@ -40,7 +40,7 @@ export function routeParts(path = '') {
 }
 const checks = {
   sboom_ha: ['sboom', 'music'],
-  zvuk: ['zvuk', 'music'],
+  zvuk: ['zvuk', 'music', 'zvukChecks'],
   sberhome: ['sberhome', 'home', 'homeChecks'],
   sber_mqtt_bridge: ['sber_mqtt_bridge', 'bridge', 'bridgeChecks'],
 };

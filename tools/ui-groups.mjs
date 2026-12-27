@@ -4,6 +4,13 @@ function group(strategy, title, target, rule, tags) {
 }
 export const groups = [
   group(
+    'domain',
+    'Диагностика Zvuk',
+    'sberstack-zvuk-debug',
+    'Журнал и отладчик запросов доступны администратору. JSON проходит очистку на сервере.',
+    'sberstack-zvuk-debug',
+  ),
+  group(
     'share',
     'Уведомления',
     'sberstack-toast',
@@ -141,7 +148,7 @@ export const groups = [
     'Текст и караоке',
     'sberstack-lyrics',
     'Время трека, смещение и подсветку слов держать вместе. Ответ на предыдущую песню отбрасывать.',
-    'sboom-karaoke sberstack-lyrics',
+    'sboom-karaoke sberstack-lyrics sberstack-karaoke',
   ),
   group(
     'domain',

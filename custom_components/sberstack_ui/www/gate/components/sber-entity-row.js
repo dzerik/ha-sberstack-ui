@@ -17,6 +17,7 @@ class SberEntityRow extends LitElement {
       /** Home Assistant object — carries `localize` for the panel strings. */
       hass: { type: Object },
       device: { type: Object },
+      canPause: { type: Boolean },
       selected: { type: Boolean, reflect: true },
       categories: { type: Array },
     };
@@ -142,6 +143,7 @@ class SberEntityRow extends LitElement {
           }
           .actions-cell select {
             flex: 1;
+            min-width: 0;
             min-height: 44px;
             max-width: none;
           }
@@ -332,6 +334,15 @@ class SberEntityRow extends LitElement {
           >
             ${icon('refresh')}
           </button>
+          ${this.canPause ? html`
+            <button type="button" class="icon-btn"
+              title=${t(this.hass, 'export.pause')}
+              aria-label=${t(this.hass, 'export.pause_row', { entity: d.entity_id })}
+              @click=${() => this.dispatchEvent(new CustomEvent('pause-entity', {
+                detail: { entityId: d.entity_id }, bubbles: true, composed: true,
+              }))}
+            >${icon('pause')}</button>
+          ` : ''}
           <button
             class="icon-btn"
             @click=${this._onDelete}

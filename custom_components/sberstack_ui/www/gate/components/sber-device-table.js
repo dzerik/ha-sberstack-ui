@@ -21,6 +21,7 @@ class SberDeviceTable extends LitElement {
     return {
       hass: { type: Object },
       devices: { type: Array },
+      canPause: { type: Boolean },
       devicesExtra: { type: Object },
       _filter: { type: String },
       _categoryFilter: { state: true },
@@ -47,6 +48,10 @@ class SberDeviceTable extends LitElement {
   }
 
   willUpdate(changed) {
+    if (changed.has('devices') && this._selected.size) {
+      const current = new Set(this.devices.map((d) => d.entity_id));
+      this._selected = new Set([...this._selected].filter((id) => current.has(id)));
+    }
     if (changed.has("devices") && this._categoryFilter && !this.devices.some(d => d.sber_category === this._categoryFilter)) {
       this._categoryFilter = "";
     }
@@ -235,7 +240,6 @@ class SberDeviceTable extends LitElement {
         composed: true,
       }),
     );
-    this._selected = new Set();
   }
 
   render() {
@@ -298,6 +302,7 @@ class SberDeviceTable extends LitElement {
                           <sberstack-gate-entity-row
                             .hass=${this.hass}
                             .device=${d}
+                            .canPause=${this.canPause}
                             .categories=${this._categories}
                             .selected=${this._selected.has(d.entity_id)}
                             @selection-changed=${this._onSelectionChanged}

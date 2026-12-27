@@ -1,9 +1,9 @@
 /** Точный адрес каталога Zvuk и адрес HA используются и в YAML, и для запуска. */
-export function musicItem(item, kind = item.pt || item.kind || 'track') {
+export function musicItem(item, kind = item.type === 'chapter' ? 'chapter' : item.pt || item.kind || 'track') {
   const id = String(item.id ?? item.track_id ?? '');
   if (
     !/^\d{1,64}$/.test(id) ||
-    !['track', 'artist', 'release', 'playlist', 'podcast', 'abook'].includes(kind)
+    !['track', 'artist', 'release', 'playlist', 'podcast', 'abook', 'chapter'].includes(kind)
   ) {
     return null;
   }

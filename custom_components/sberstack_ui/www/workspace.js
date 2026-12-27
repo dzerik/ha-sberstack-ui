@@ -3,8 +3,9 @@ const { html, css, base, controls, define, LitElement, nothing } = await import(
 const { routeParts } = await import('./model.js' + q);
 const { tr, sectionName } = await import('./card-config.js' + q);
 const providers = {
-  home: ['house', 'sberstack-house'],
-  bridge: ['gate', 'sberstack-gate'],
+  home: ['house', 'sberstack-house', 'sberhome'],
+  bridge: ['gate', 'sberstack-gate', 'sber_mqtt_bridge'],
+  zvuk: ['zvuk-debug', 'sberstack-zvuk-debug', 'zvuk'],
 };
 define(
   'sberstack-workspace',
@@ -48,11 +49,11 @@ define(
       this.items = Object.keys(providers)
         .filter(
           (id) =>
-            this.modules?.[id + 'Checks'] ?? this.modules?.[id === 'home' ? 'sberhome' : 'sber_mqtt_bridge'],
+            this.modules?.[id + 'Checks'] ?? (id !== 'zvuk' && this.modules?.[providers[id][2]]),
         )
         .map((id) => ({
           id,
-          label: sectionName(this.hass, id),
+          label: id === 'zvuk' ? 'Zvuk' : sectionName(this.hass, id),
         }));
       const current = this.chosen ?? parts[1];
       this.source = checks
@@ -64,7 +65,7 @@ define(
       if (
         !user?.is_admin ||
         !providers[id] ||
-        !this.modules?.[id === 'home' ? 'sberhome' : 'sber_mqtt_bridge']
+        !this.modules?.[providers[id][2]]
       ) {
         this.identity = null;
         this.content = null;
@@ -82,7 +83,8 @@ define(
           if (!customElements.get(tag)) throw Error('Missing component');
           this.content = document.createElement(tag);
         })
-        .catch(() => {
+        .catch((err) => {
+          console.error('[sberstack] Failed to load section:', folder, err);
           if (this.identity === generation) this.failed = true;
         });
     }

@@ -529,6 +529,43 @@ test('seeded mix restores the actual served IDs, not a new random selection', as
   ]);
   assert.equal(await p.evaluate(() => calls.filter((m) => m.action === 'start').length), 1);
 });
+test('a SberBoom pair starts the selected chapter even when catalogue pt says podcast', async (t) => {
+  const p = await boot(t, { zvuk: true, sboom_ha: true });
+  await p.getByLabel('Сущность').selectOption('media_player.pair');
+  await p.evaluate(() => {
+    const fallback = ws;
+    ha.services.zvuk.play = {};
+    window.ws = (m) => {
+      if (m.action === 'spoken_search') return { books: [{ id: '50', type: 'book', title: 'Том I' }] };
+      if (m.action === 'book') return {
+        items: ['51', '52'].map((id, i) => ({
+          id, type: 'chapter', pt: 'podcast', title: 'Глава 1', position: i + 1, duration: 300 + i,
+        })),
+      };
+      if (m.type === 'sboom/state') return { stereo: { replace_track_id: '51' } };
+      if (m.type === 'sboom/play') throw { code: 'stereo_play_unconfirmed' };
+      return fallback(m);
+    };
+  });
+  await p.getByRole('tab', { name: 'Книги' }).click();
+  const input = p.locator('sberstack-library input').last();
+  await input.fill('Том');
+  await input.press('Enter');
+  await p.getByText('Том I', { exact: true }).click();
+  await p.getByText('Глава 1', { exact: true }).nth(1).click();
+  await p.waitForFunction(() => calls.some(m => m.type === 'sboom/play'));
+  const msg = await p.evaluate(() => calls.find(m => m.type === 'sboom/play'));
+  assert.equal(msg.kind, 'chapter');
+  assert.equal(msg.content_id, '52');
+  assert.equal(msg.pair_id, '504644658c6af35ed0548beb');
+  assert.equal(msg.replace_track_id, '51');
+  await p.getByText(/Стереопара не подтвердила/).waitFor();
+  await p.getByRole('button', { name: 'В автоматизацию · Глава 1' }).nth(1).click();
+  const editor = p.locator('sberstack-automation');
+  assert.equal(await editor.locator('#source').inputValue(), 'chapter');
+  assert.match(await editor.locator('pre').innerText(), /source: "chapter"[\s\S]*content_id: "52"/);
+  assert.match(await p.locator('sberstack-library button.item small').nth(1).innerText(), /№ 2 · 5:01/);
+});
 test('external book starts a chapter by type and returns to the book after switching tabs', async (t) => {
   const p = await boot(t);
   await p.getByLabel('Сущность').selectOption('media_player.max');

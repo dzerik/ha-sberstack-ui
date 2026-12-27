@@ -3,7 +3,7 @@ const _q = new URL(import.meta.url).search;
 await Promise.all([
   import(`./components/status-card.js${_q}`),
   import(`./components/device-picker.js${_q}`),
-  import(`./components/log-view.js${_q}`),
+  import(`./components/activity-view.js${_q}`),
   import(`./components/state-diff-view.js${_q}`),
   import(`./components/diagnose-view.js${_q}`),
   import(`./components/replay-view.js${_q}`),

@@ -47,8 +47,12 @@ test('mix ordered objects and preserve repeat tracks', () => {
   assert.equal(config.actions[0].data.limit, 7);
   assert.match(automationYaml(config), /genres:/);
   assert.deepEqual(makeConfig({ ...state, parts, native: true }).actions[0].data.sources, parts);
+  const chapter = chooseSource({ type: 'chapter', pt: 'podcast', id: '51' });
+  assert.deepEqual(makeConfig({ ...state, parts: [chapter], native: true }).actions[0].data,
+    { player: state.player, source: 'chapter', content_id: '51' });
+  assert.throws(() => makeConfig({ ...state, parts: [chapter], policy: 'kids', native: true }));
   assert.throws(() =>
-    makeConfig({ ...state, parts: [{ source: 'chapter', content_id: '1' }], native: true }),
+    makeConfig({ ...state, parts: [{ source: 'episode', content_id: '1' }], native: true }),
   );
   assert.throws(() =>
     makeConfig({ ...state, parts: [{ source: 'station', content_id: '3' }], policy: 'kids' }),
@@ -225,7 +229,8 @@ test('keep age restriction when changing source or target', async (t) => {
   await page.locator('#source').selectOption('personal');
   assert.match(await page.locator('pre').innerText(), /content_filter: "kids"/);
   await page.locator('#policy').selectOption('default');
-  assert.equal(await page.locator('#source option').count(), 21);
+  assert.equal(await page.locator('#source option').count(), 22);
+  assert.equal(await page.locator('#source option[value=chapter]').count(), 1);
   await page.locator('#player').selectOption('media_player.kitchen');
   assert.ok(await page.locator('#player option[value="media_player.boom"]').evaluate((el) => !el.disabled));
   assert.equal(await page.locator('#source option[value=station]').count(), 1);

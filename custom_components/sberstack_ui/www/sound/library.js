@@ -35,6 +35,13 @@ const errors = {
   queue_changed: 'Очередь изменилась. Обновите список.',
   no_spoken_stream: 'Поток главы или выпуска недоступен. Проверьте подписку, формат и размер файла.',
   unsupported_player: 'Выбранный плеер не поддерживает поток.',
+  book_unavailable: 'Не удалось получить главу книги из Zvuk.',
+  stereo_play_unconfirmed: 'Стереопара не подтвердила запуск. Проверьте состояние обеих колонок.',
+  stereo_partner_reserved: 'Стереопара ещё выполняет предыдущую команду. Подождите несколько секунд.',
+  stereo_partner_busy: 'Вторая колонка занята. Проверьте воспроизведение на стереопаре.',
+  stereo_member_busy: 'Колонки ещё не синхронизированы. Повторите запуск через несколько секунд.',
+  command_rejected: 'Колонка отклонила команду воспроизведения.',
+  command_failed: 'Не удалось отправить команду. Проверьте подключение колонки.',
   unconfirmed: 'Плеер не подтвердил запуск. Проверьте оба устройства.',
 };
 class Library extends LitElement {
@@ -432,9 +439,13 @@ class Library extends LitElement {
     }
     if (!this.native) throw Error('unsupported');
     const target = await this.resolve(wait);
+    const replace = song.kind === 'chapter' && target.pair_id
+      ? (await wait(this.ws('sboom/state', target)))?.stereo?.replace_track_id
+      : null;
     return wait(
       this.ws('sboom/play', {
         ...target,
+        ...(replace ? { replace_track_id: replace } : {}),
         kind: song.kind,
         content_id: song.id,
         history_item: { title: song.title, subtitle: song.subtitle },
@@ -665,7 +676,7 @@ class Library extends LitElement {
     return html`<div class="row">
       <button
         class="item"
-        aria-current=${track && isCurrent(this.playing, item, this.data?.tracks) ? 'true' : nothing}
+        aria-current=${play && isCurrent(this.playing, item, track ? this.data?.tracks : this.data?.items) ? 'true' : nothing}
         ?disabled=${this.busy || (play && !canPlay)}
         @click=${() => this.run((w) => (play ? this.start(w, item) : this.open(w, { ...item, type: kind })))}
       >
@@ -736,7 +747,7 @@ class Library extends LitElement {
         : groups.map(
             (k) =>
               html`<h3>${kinds[k][0]}</h3>
-                ${data[k].map((item) => this.row(item, kinds[k][1]))}`,
+                ${data[k].map((item) => this.row(item, k === 'items' && item.type === 'chapter' ? 'chapter' : kinds[k][1]))}`,
           )
     }
     ${p && (data.next_offset != null || data.cursor) ? html`<button @click=${() => this.run((w) => this.open(w, p, true))} ?disabled=${this.busy}>Показать ещё</button>` : nothing}`;

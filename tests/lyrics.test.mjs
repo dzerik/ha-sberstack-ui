@@ -56,7 +56,7 @@ test('LRCLIB requires consent and estimated words have an independent label', as
   await page.getByText('Источник · LRCLIB').waitFor();
   await estimated.check();
   await page.getByText('Время слов приблизительное').waitFor();
-  assert.equal(await page.locator('mark').textContent(), 'Внешняя строка');
+  assert.equal(await page.locator('.lyra-active .lyra-s-cur').textContent(), 'Внешняя строка');
   await fallback.uncheck();
   await page.getByText('Исходная строка').waitFor();
   assert.equal(await page.getByText('Источник · LRCLIB').count(), 0);

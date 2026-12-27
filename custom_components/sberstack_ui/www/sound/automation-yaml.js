@@ -25,10 +25,10 @@ export const names = {
   podcast: 'Подкаст',
   episode: 'Выпуск',
 };
-export const nativeTypes = Object.keys(names).filter((k) => !['station', 'chapter', 'episode'].includes(k));
+export const nativeTypes = Object.keys(names).filter((k) => !['station', 'episode'].includes(k));
 export function directNative(data) {
   return (
-    ['track', 'artist', 'release', 'playlist', 'book', 'podcast', 'search'].includes(data?.source) &&
+    ['track', 'artist', 'release', 'playlist', 'book', 'chapter', 'podcast', 'search'].includes(data?.source) &&
     !data.content_ids &&
     !data.limit &&
     !data.shuffle &&

@@ -23,7 +23,7 @@ const _q = new URL(import.meta.url).search;
 const { LitElement, html, css, base, controls, define } = await import(`../../ui.js${_q}`);
 const { isValidSalutName, deepActiveElement } = await import(`../utils.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
-const { acceptsEnergyRoles, linkRoleLabel, linkRoleNames, missingEnergyRoles, roleNames, splitEnergyLinks } =
+const { acceptsEnergyRoles, isEnergyRole, linkRoleLabel, linkRoleNames, missingEnergyRoles, roleNames, splitEnergyLinks } =
   await import(`../link-roles.js${_q}`);
 const { dialogStyles, buttonStyles } = await import(`../shared-styles.js${_q}`);
 
@@ -48,6 +48,7 @@ class SberWizard extends LitElement {
       _selectedDeviceId: { type: String },
       _selectedPrimaries: { type: Array },
       _enabledLinks: { type: Object },
+      _meterOwners: { type: Object },
       /* Per-primary Step 3 form values keyed by entity_id.
        * Multi-select case (e.g. power strip with 5 sockets) keeps an
        * independent {name, room} for each selected primary. */
@@ -80,6 +81,7 @@ class SberWizard extends LitElement {
     this._selectedDeviceId = '';
     this._selectedPrimaries = [];
     this._enabledLinks = new Set();
+    this._meterOwners = new Map();
     this._perPrimary = {};
     this._added = new Set();
     this._failed = [];
@@ -295,11 +297,7 @@ class SberWizard extends LitElement {
       return;
     }
 
-    /* Linked sensors only attach to the FIRST accepted primary of the
-     * batch — they describe the parent device once, not N times.  The
-     * battery / signal sensor under a 5-socket strip is naturally one
-     * shared role and Sber rejects duplicate-linked entries anyway. */
-    const linkedEntityIds = Array.from(this._enabledLinks);
+    // Shared readings attach once. Meters stay with their own channel, even on retry.
 
     this._loading = true;
     this._error = '';
@@ -314,7 +312,10 @@ class SberWizard extends LitElement {
           device_id: device.device_id,
           primary_entity_id: primaryId,
           category: this._selectedCategory,
-          linked_entity_ids: this._linksAttached ? [] : linkedEntityIds,
+          linked_entity_ids: [
+            ...(this._linksAttached ? [] : this._enabledLinks),
+            ...this._metersFor(primaryId),
+          ],
           name: form.name,
           room: form.room,
         });
@@ -364,7 +365,7 @@ class SberWizard extends LitElement {
           failed_count: failed.length,
           primary_entity_ids: [...this._selectedPrimaries],
           primary_entity_id: [...this._added][0] || this._selectedPrimaries[0],
-          linked_count: this._enabledLinks.size,
+          linked_count: this._activeLinks.size,
         },
         bubbles: true,
         composed: true,
@@ -428,9 +429,43 @@ class SberWizard extends LitElement {
     const first = match || channels.find((c) => !c.manual_reason);
     this._selectedPrimaries = first && !first.manual_reason ? [first.entity_id] : [];
     this._perPrimary = {};
-    this._enabledLinks = new Set(
-      (device.linked_native || []).filter((link) => link.preselected).map((link) => link.entity_id),
-    );
+    const { energy, other } = splitEnergyLinks(device.linked_native || []);
+    this._enabledLinks = new Set(other.filter((link) => link.preselected).map((link) => link.entity_id));
+    this._meterOwners = new Map();
+    const meters = new Set(energy.map((link) => link.entity_id));
+    // Older Bridge versions only describe the default primary. Never infer
+    // ownership from a display name or copy its meter to the searched channel.
+    const suggestions = device.link_suggestions ?? {
+      [device.primary.entity_id]: energy.filter((link) => link.preselected).map((link) => link.entity_id),
+    };
+    for (const [channel, sensors] of Object.entries(suggestions)) {
+      for (const id of sensors) {
+        if (meters.has(id)) this._meterOwners.set(id, channel);
+      }
+    }
+  }
+
+  _metersFor(primaryId) {
+    return [...this._meterOwners].filter(([, owner]) => owner === primaryId).map(([id]) => id);
+  }
+
+  get _activeLinks() {
+    return new Set([...this._enabledLinks, ...this._selectedPrimaries.flatMap((id) => this._metersFor(id))]);
+  }
+
+  _assignMeter(device, link, channel) {
+    const owners = new Map(this._meterOwners);
+    owners.delete(link.entity_id);
+    if (channel) {
+      // A manual assignment replaces only the same role on the chosen outlet.
+      for (const other of this._partitionLinks(device).energy) {
+        if (owners.get(other.entity_id) === channel && other.link_role === link.link_role) {
+          owners.delete(other.entity_id);
+        }
+      }
+      owners.set(link.entity_id, channel);
+    }
+    this._meterOwners = owners;
   }
 
   _setChannels(channels, checked) {
@@ -441,6 +476,11 @@ class SberWizard extends LitElement {
 
   _toggleLink(device, link) {
     if (device.device_id !== this._selectedDeviceId) return;
+    if (isEnergyRole(link.link_role)) {
+      const primary = this._selectedPrimaries[0];
+      this._assignMeter(device, link, this._meterOwners.get(link.entity_id) === primary ? '' : primary);
+      return;
+    }
     const next = new Set(this._enabledLinks);
     if (next.has(link.entity_id)) {
       next.delete(link.entity_id);
@@ -796,7 +836,8 @@ class SberWizard extends LitElement {
 
   /** Link candidates currently checked, in backend order. */
   _selectedLinksOf(device, links) {
-    return links.filter((link) => this._enabledLinks.has(link.entity_id));
+    const selected = this._activeLinks;
+    return links.filter((link) => selected.has(link.entity_id));
   }
 
   _renderChannels(channels) {
@@ -934,9 +975,8 @@ class SberWizard extends LitElement {
   /**
    * The energy readings of a metering device, as one confirmable group.
    *
-   * Rendered with the same `link-row` checkboxes as every other linked
-   * sensor — the group exists so the user can *see* what was found, not
-   * so energy gets a control of its own.
+   * With multiple outputs, show one explicit destination per reading.
+   * For a single outlet the regular checkboxes are sufficient.
    *
    * Three things the caption has to get right, because each of them is a
    * user walking away without energy monitoring:
@@ -977,13 +1017,18 @@ class SberWizard extends LitElement {
       `;
     }
     const ticked = this._selectedLinksOf(device, energyLinks).length;
-    const hint = ticked === 0 ? t(this.hass, 'wizard.energy_unlinked') : t(this.hass, 'wizard.energy_hint');
+    const multi = this._selectedPrimaries.length > 1;
+    const hint = multi
+      ? t(this.hass, 'wizard.meter_destination')
+      : ticked === 0 ? t(this.hass, 'wizard.energy_unlinked') : t(this.hass, 'wizard.energy_hint');
     const missing = missingEnergyRoles(device, energyLinks);
     return html`
       <div class="expanded-section">
         <div class="expanded-title">${t(this.hass, 'wizard.energy_sensors')}</div>
         <div class="section-hint">${hint}</div>
-        ${energyLinks.map((link) => this._renderLinkRow(device, link, true))}
+        ${energyLinks.map((link) => multi
+          ? this._renderMeterOwner(device, link)
+          : this._renderLinkRow(device, link, true))}
         ${
           missing.length > 0
             ? html`<div class="section-hint">
@@ -995,14 +1040,36 @@ class SberWizard extends LitElement {
     `;
   }
 
+  _renderMeterOwner(device, link) {
+    const target = this._meterOwners.get(link.entity_id);
+    const role = linkRoleLabel(this.hass, link.link_role, link.device_class);
+    const choices = this._channels(device).filter((c) => this._selectedPrimaries.includes(c.entity_id));
+    return html`
+      <label class="meter-owner">
+        <span>${role.text} · ${link.friendly_name || link.entity_id}</span>
+        <span class="entity-id">${link.entity_id}</span>
+        <select @change=${(e) => this._assignMeter(device, link, e.target.value)}>
+          <option value="" .selected=${!this._selectedPrimaries.includes(target)}>${t(this.hass, 'selection.unlinked')}</option>
+          ${choices.map((c) => html`
+            <option value=${c.entity_id} .selected=${c.entity_id === target}>
+              ${c.friendly_name ? c.friendly_name + ' · ' : ''}${c.entity_id}
+            </option>
+          `)}
+        </select>
+      </label>
+    `;
+  }
+
   _renderLinkRow(device, link, showOrigin) {
-    const enabled = this._enabledLinks.has(link.entity_id);
+    const enabled = this._activeLinks.has(link.entity_id);
     /* The wire identifier stays in the tooltip: it is what the docs, the
      * logs and the WebSocket payloads call this slot. */
     const role = linkRoleLabel(this.hass, link.link_role, link.device_class);
     return html`
       <label class="link-row">
-        <input type="checkbox" .checked=${enabled} @change=${() => this._toggleLink(device, link)} />
+        <input type="checkbox" .checked=${enabled}
+          ?disabled=${isEnergyRole(link.link_role) && !this._selectedPrimaries.length}
+          @change=${() => this._toggleLink(device, link)} />
         <span class="link-role" title="${role.hint}">${role.text}</span>
         <span class="link-name">${link.friendly_name || link.entity_id}</span>
         <span class="entity-id">${link.entity_id}</span>
@@ -1040,7 +1107,7 @@ class SberWizard extends LitElement {
   /* ---------- Step 3: name + room (single or multi-primary) ---------- */
   _renderStep3() {
     const device = this._devices.find((d) => d.device_id === this._selectedDeviceId);
-    const linkedCount = this._enabledLinks.size;
+    const linkedCount = this._activeLinks.size;
     const energySummary = this._energySummary(device);
     const categoryLabel =
       this._categories.find((c) => c.id === this._selectedCategory)?.label || this._selectedCategory;
@@ -1062,7 +1129,7 @@ class SberWizard extends LitElement {
         </div>
         <div class="summary-line">
           <b>${t(this.hass, 'wizard.summary_linked')}</b> ${linkedCount}${
-            isMulti && linkedCount > 0
+            isMulti && this._enabledLinks.size > 0
               ? html` <span class="hint-inline">(${t(this.hass, 'wizard.shared_links')})</span>`
               : ''
           }
@@ -1090,6 +1157,9 @@ class SberWizard extends LitElement {
     return html`
       <div class="primary-form ${isMulti ? 'compact' : ''}">
         <div class="primary-form-header"><code>${this._renderId(primaryId)}</code></div>
+        ${isMulti ? this._metersFor(primaryId).map(
+          (id) => html`<div class="entity-id">${id}</div>`,
+        ) : ''}
         ${
           isAdded
             ? html`<div class="outcome outcome-ok" role="status">
@@ -1501,6 +1571,23 @@ class SberWizard extends LitElement {
           background: color-mix(in srgb, var(--primary-color) 10%, transparent);
         }
 
+        .meter-owner {
+          display: grid;
+          gap: 4px;
+          margin: 10px 0;
+          font-size: 13px;
+          overflow-wrap: anywhere;
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .meter-owner select {
+          width: 100%;
+          min-height: 40px;
+          padding: 6px;
+          background: var(--card-background-color, #fff);
+          color: var(--primary-text-color);
+          border: 1px solid var(--divider-color);
+          border-radius: var(--ss-radius, 4px);
+        }
         .link-row {
           display: flex;
           align-items: center;

@@ -1,6 +1,6 @@
 /** Shared artwork, text and fallbacks. Commands belong to the enclosing control. */
 const version = new URL(import.meta.url).search;
-const { LitElement, html, css, define, icon, nothing } = await import('../ui.js' + version);
+const { LitElement, html, css, define, icon, nothing, formatPosition } = await import('../ui.js' + version);
 const paths = {
   track: 'M9 18V6l11-2v12M9 18a3 3 0 1 1-3-3h3m11 1a3 3 0 1 1-3-3h3',
   artist: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 7 0 0 1 16 0',
@@ -97,7 +97,7 @@ export class MusicItem extends LitElement {
     const type = this.kind || item.kind || item.type || item.pt || 'track';
     const kind = aliases[type] || type;
     const title = String(item.title || item.name || item.id || item.track_id || '—');
-    const subtitle =
+    const description =
       item.subtitle ||
       item.artist ||
       (Array.isArray(item.artists)
@@ -106,6 +106,10 @@ export class MusicItem extends LitElement {
             .filter(Boolean)
             .join(', ')
         : item.artists);
+    const subtitle = type === 'chapter'
+      ? [item.position > 0 && '№ ' + item.position, item.duration > 0 && formatPosition(item.duration), description]
+          .filter(Boolean).join(' · ')
+      : description;
     const artist = kind === 'artist' || this.shape === 'round';
     const shape = artist ? 'round' : 'square';
     const tile = this.layout === 'tile',
