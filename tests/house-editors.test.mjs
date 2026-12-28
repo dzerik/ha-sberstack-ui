@@ -273,7 +273,7 @@ test("schedule editor preserves opaque rules and validates drafts", async () => 
     RULE.replace("MO,TU,WE,TH,FR", "XX"), RULE.replace("Europe/Moscow", "Invalid/Zone"),
     RULE.replace("Europe/Moscow", "/etc/passwd"), RULE.replace("20300115", "20300230"),
     RULE.replace("080000", "250000"), RULE.replace("20300115", "00000115"),
-    RULE.replace("\n", "\r\n"),
+    RULE.replaceAll("\n", "\r\n"),
   ];
 
   const rule=RULE;
