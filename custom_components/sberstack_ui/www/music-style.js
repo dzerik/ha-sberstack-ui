@@ -163,34 +163,11 @@ export const styles = css`
   sberstack-search {
     margin: 12px 0;
   }
-  .result,
-  .line {
+  .result {
     display: block;
     width: 100%;
     text-align: left;
     background: transparent;
-  }
-  .line {
-    font-weight: 550;
-    font-size: 18px;
-    line-height: 1.4;
-    color: var(--_secondary);
-    padding: 7px;
-  }
-  .line.active {
-    font-size: 21px;
-    color: inherit;
-    background: var(--_tint);
-  }
-  .line mark {
-    color: var(--_accent);
-    background: none;
-  }
-  .verses {
-    margin-top: 12px;
-    max-height: 300px;
-    overflow: auto;
-    overscroll-behavior: contain;
   }
   @media (prefers-reduced-motion: reduce) {
     button {

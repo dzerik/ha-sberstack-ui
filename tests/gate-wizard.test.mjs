@@ -617,6 +617,7 @@ test(`Мастер · two outlets keep their own meters and share a reading only
             native: ['sensor.l1_power', 'sensor.l2_power'],
             external: false,
             suggested: power,
+            suggestion_reason: 'channel',
             required: false,
           },
           voltage: {
@@ -636,6 +637,7 @@ test(`Мастер · two outlets keep their own meters and share a reading only
   await page.getByRole('button', { name: 'Далее' }).click();
   await page.getByRole('button', { name: 'Связанные датчики (1)' }).click();
   assert.deepEqual(await page.getByRole('combobox', { name: 'Мощность' }).inputValue(), 'sensor.l2_power');
+  await page.getByText('Идентификаторы указывают на один канал.').waitFor();
   assert.ok(await page.locator("select option[value='sensor.l1_power']").isDisabled());
   assert.ok(await page.locator("select option[value='sensor.voltage']").isDisabled());
   await page.getByRole('button', { name: 'Проверить (2)' }).click();
@@ -689,6 +691,101 @@ test(`Мастер · rule rejects stale preview and keeps one time addition`, a
   await page.getByRole('button', { name: 'Назад' }).click();
   await page.getByRole('button', { name: 'Далее' }).waitFor({ state: 'visible' });
   assert.deepEqual(await page.evaluate('window.added'), []);
+});
+
+
+async function stripWizard(t, { legacy = false, failFirst = false } = {}) {
+  const page = await wizard(t);
+  await page.evaluate(({ ids, legacy, failFirst }) => {
+    const element = document.querySelector('sberstack-gate-wizard');
+    const original = element.hass.callWS;
+    element.hass.callWS = async (request) => {
+      const result = await original(request);
+      if (request.type.endsWith('/list_devices_for_category')) {
+        const device = result.devices[0];
+        device.accepted_roles = ['power', 'battery'];
+        device.linked_native = [
+          { entity_id: 'sensor.first', friendly_name: 'Первый счётчик', link_role: 'power', preselected: true },
+          { entity_id: 'sensor.second', friendly_name: 'Второй счётчик', link_role: 'power', preselected: false },
+          { entity_id: 'sensor.bat', friendly_name: 'Батарея', link_role: 'battery', preselected: true },
+        ];
+        if (!legacy) {
+          device.link_suggestions = { [ids[0]]: ['sensor.first'], [ids[1]]: ['sensor.second'], [ids[2]]: [] };
+        }
+      }
+      if (request.type.endsWith('/add_ha_device') && failFirst && window.added.length === 1) {
+        throw Error('Try again');
+      }
+      return result;
+    };
+  }, { ids: CHANNELS, legacy, failFirst });
+  await page.getByRole('radio', { name: 'Свет' }).click();
+  await page.locator('.dialog-footer .btn-primary').click();
+  return page;
+}
+
+for (const legacy of [false, true]) {
+  test(`Мастер · meter follows the searched channel · legacy=${legacy}`, async (t) => {
+    const page = await stripWizard(t, { legacy });
+    await page.getByRole('searchbox').fill(CHANNELS[1]);
+    await page.locator('.device-card-header').click();
+    assert.deepEqual(await finish(page), [CHANNELS[1]]);
+    assert.deepEqual(await page.evaluate(() => window.added[0].linked_entity_ids.sort()),
+      legacy ? ['sensor.bat'] : ['sensor.bat', 'sensor.second']);
+  });
+}
+
+test('Мастер · meter stays with its channel across a partial failure and retry', async (t) => {
+  const page = await stripWizard(t, { failFirst: true });
+  await page.locator('.device-card-header').click();
+  await page.getByRole('checkbox', { name: 'Клавиша 2' }).check();
+  await finish(page);
+  await page.locator('.dialog-footer .btn-success').click();
+  assert.deepEqual(await page.evaluate(() => window.added.map((r) => [r.primary_entity_id, r.linked_entity_ids.sort()])), [
+    [CHANNELS[0], ['sensor.bat', 'sensor.first']],
+    [CHANNELS[1], ['sensor.bat', 'sensor.second']],
+    [CHANNELS[0], ['sensor.first']],
+  ]);
+});
+
+
+test('Мастер · meter assignment is explicit and one reading has only one owner', async (t) => {
+  const page = await stripWizard(t);
+  await page.locator('.device-card-header').click();
+  await page.getByRole('checkbox', { name: 'Клавиша 2' }).check();
+  const first = page.getByRole('combobox', { name: /Первый счётчик/ });
+  const second = page.getByRole('combobox', { name: /Второй счётчик/ });
+  assert.equal(await first.inputValue(), CHANNELS[0]);
+  assert.equal(await second.inputValue(), CHANNELS[1]);
+  await first.selectOption(CHANNELS[1]);
+  assert.equal(await second.inputValue(), '');
+  await second.selectOption(CHANNELS[0]);
+  await page.getByRole('checkbox', { name: 'Клавиша 2' }).uncheck();
+  assert.ok(await page.getByRole('checkbox', { name: /Второй счётчик/ }).isChecked());
+  assert.equal(await page.getByRole('checkbox', { name: /Первый счётчик/ }).isChecked(), false);
+  await page.getByRole('checkbox', { name: 'Клавиша 2' }).check();
+  assert.equal(await first.inputValue(), CHANNELS[1]);
+  assert.equal(await second.inputValue(), CHANNELS[0]);
+  assert.ok(await page.locator('.body').evaluate((node) => node.scrollWidth <= node.clientWidth));
+  await page.locator('.dialog-footer .btn-primary').click();
+  assert.match(await page.locator('.primary-form').first().innerText(), /sensor.second/);
+  assert.match(await page.locator('.primary-form').last().innerText(), /sensor.first/);
+  await page.locator('.dialog-footer .btn-success').click();
+  assert.deepEqual(await page.evaluate(() => window.added.map((r) => r.linked_entity_ids.sort())), [
+    ['sensor.bat', 'sensor.second'],
+    ['sensor.first'],
+  ]);
+});
+
+test('Мастер · meter selection for a new channel does not inherit the previous checkbox', async (t) => {
+  const page = await stripWizard(t);
+  await page.locator('.device-card-header').click();
+  await page.getByRole('button', { name: 'Снять выбор' }).click();
+  await page.getByRole('checkbox', { name: 'Клавиша 3' }).check();
+  assert.equal(await page.getByRole('checkbox', { name: /Первый счётчик/ }).isChecked(), false);
+  await page.getByRole('checkbox', { name: /Второй счётчик/ }).check();
+  await finish(page);
+  assert.deepEqual(await page.evaluate(() => window.added[0].linked_entity_ids.sort()), ['sensor.bat', 'sensor.second']);
 });
 
 

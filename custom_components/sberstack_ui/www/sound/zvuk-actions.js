@@ -68,6 +68,8 @@ class StackZvukActions extends LitElement {
               id: this.item.id,
               player: this.player,
               index: current.index,
+              entryId: current.entry_id,
+              source: current.source,
               canNext: current.can_next,
             },
           }),

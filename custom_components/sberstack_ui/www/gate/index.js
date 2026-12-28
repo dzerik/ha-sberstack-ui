@@ -23,6 +23,8 @@ const { MessageBus } = await import(`./message-bus.js${_q}`);
 const { t } = await import(`./localize.js${_q}`);
 const { needsReauth, navigateTo, REAUTH_PATH } = await import(`./utils.js${_q}`);
 
+const { exportIssueStyles, renderExportIssues, repairRequest, publicationWarning } = await import(`./export-issues.js${_q}`);
+
 const TABS = ['devices', 'status', 'settings'];
 const DIAGNOSTICS = ['devtools', 'traces', 'confirm', 'diff', 'replay', 'validation', 'diagnose'];
 
@@ -47,6 +49,7 @@ class GateView extends LitElement {
       route: { attribute: false },
       page: { type: String },
       _tab: { state: true },
+      _pendingAction: { state: true },
       _diagnostic: { state: true },
       _devices: { type: Array },
       _devicesExtra: { type: Object },
@@ -213,6 +216,7 @@ class GateView extends LitElement {
       await this.hass.callWS({
         type: 'sber_mqtt_bridge/remove_entities',
         entity_ids: entityIds,
+        ...(this._status?.active_count != null && { expected_active_count: this._status.active_count }),
       });
       const removed = new Set(entityIds);
       const ok = await this._refreshUntil((devices) => devices.every((d) => !removed.has(d.entity_id)));
@@ -322,8 +326,74 @@ class GateView extends LitElement {
     }
   }
 
-  _onRemoveEntities(e) {
-    this._removeEntities(e.detail.entityIds);
+  async _changeExport(request, successKey, verify) {
+    if (this._loading || this._error || !this.hass?.user?.is_admin) return;
+    this._loading = true;
+    try {
+      await this.hass.callWS(request);
+      await this._fetchAll();
+      const ok = !this._error && verify(this._status);
+      this._showToast(t(this.hass, ok ? successKey : 'export.unconfirmed'), ok ? 'success' : 'error');
+    } catch (e) {
+      if (e.code === 'stale_export' || e.code === 'not_exposed') {
+        await this._fetchAll();
+        this._showToast(t(this.hass, 'export.stale'), 'info');
+      } else {
+        this._showToast(t(this.hass, 'export.failed', { reason: e.message || String(e) }), 'error');
+      }
+    } finally {
+      this._loading = false;
+    }
+  }
+
+  _repairExport(issue) {
+    const key = issue.kind === 'missing_link' ? 'export.unlinked' : 'export.removed';
+    return this._changeExport(repairRequest(issue), key, (status) => {
+      const rows = issue.kind === 'paused' ? status?.paused_entities : status?.export_issues;
+      return rows && !rows.some((row) => row.entity_id === issue.entity_id &&
+        row.kind === issue.kind && row.role === issue.role);
+    });
+  }
+
+  _setPublication(entityId, enabled, issue) {
+    const request = {
+      type: 'sber_mqtt_bridge/set_publication', entity_id: entityId, enabled,
+      active_count: this._status.active_count,
+      ...(issue && { expected_issue: issue }),
+    };
+    return this._changeExport(request, enabled ? 'export.resumed' : 'export.paused',
+      (status) => status?.paused_entities?.some((row) => row.entity_id === entityId) === !enabled);
+  }
+
+  async _requestAction(ids, pause = false) {
+    if (this._loading || !ids.length) return;
+    this._pendingAction = { ids, pause };
+    await this.updateComplete;
+    const prompt = this.shadowRoot.querySelector('sberstack-confirm[external]');
+    if (!prompt) return;
+    await prompt.updateComplete;
+    if (prompt.isConnected) prompt.request();
+  }
+
+  _renderActionConfirmation() {
+    if (!this._pendingAction) return '';
+    const { ids, pause } = this._pendingAction;
+    const active = this._status?.active_count ?? this._devices.length;
+    const all = active === ids.length ? t(this.hass, 'export.all_active') + ' ' : '';
+    const valid = ids.every((id) => this._devices.some((d) => d.entity_id === id));
+    return html`<sberstack-confirm external
+      .hass=${this.hass}
+      .label=${t(this.hass, pause ? 'export.pause' : 'export.remove')}
+      .target=${ids.join(', ')}
+      .requestKey=${JSON.stringify([active, ids, pause, this._tab, this.page])}
+      .disabled=${!valid || this._loading || !!this._error}
+      .message=${pause ? publicationWarning(this.hass, active) : all + t(this.hass, 'export.remove_selected')}
+      @sberstack-confirm=${() => {
+        this._pendingAction = null;
+        if (pause) this._setPublication(ids[0], false);
+        else this._removeEntities(ids);
+      }}
+    ></sberstack-confirm>`;
   }
 
   _onSetOverride(e) {
@@ -506,6 +576,7 @@ class GateView extends LitElement {
       base,
       controls,
       sectionStyles,
+      exportIssueStyles,
       css`
         :host {
           display: block;
@@ -584,6 +655,8 @@ class GateView extends LitElement {
     const alerts = html`
       ${this._error ? html`<sberstack-state kind="error" .message=${this._error}></sberstack-state>` : ''}
       ${this._renderAuthFailedBanner()} ${this._renderConnectionErrorBanner()} ${this._renderConflictBanner()}
+      ${renderExportIssues(this.hass, s, this._loading || !!this._error,
+        (issue) => this._repairExport(issue), (...args) => this._setPublication(...args), () => this._fetchAll())}
     `;
     return html`
       ${sectionHeader({
@@ -593,6 +666,7 @@ class GateView extends LitElement {
         tone: s ? tone : "", refresh: this._onToolbarRefresh, busy: this._loading || !!this._reading,
       })}
       ${this.page === 'diagnostics' ? html`<div class="section-alerts">${alerts}</div>${this._renderDevtools()}` : this._renderBridge(alerts)}
+      ${this._renderActionConfirmation()}
       <sberstack-toast></sberstack-toast>
     `;
   }
@@ -632,14 +706,16 @@ class GateView extends LitElement {
         .devices=${this._devices}
         .devicesExtra=${this._devicesExtra}
         .waiting=${!this._status} .failed=${!!this._error}
-        @remove-entities=${this._onRemoveEntities}
+        .canPause=${Array.isArray(this._status?.paused_entities)}
+        @pause-entity=${(e) => this._requestAction([e.detail.entityId], true)}
+        @remove-entities=${(e) => this._requestAction(e.detail.entityIds)}
         @set-override=${this._onSetOverride}
         @sync-entity=${this._onSyncEntity}
         @link-entity=${this._onLinkEntity}
       >
         <sberstack-gate-toolbar
           .hass=${this.hass}
-          .totalDevices=${this._devicesExtra.total ?? this._devices.length}
+          .totalDevices=${this._status?.configured_count ?? this._devicesExtra.total ?? this._devices.length}
           .loading=${this._loading || !this._status}
           @toolbar-republish=${this._onToolbarRepublish}
           @toolbar-wizard=${this._onToolbarWizard}

@@ -238,3 +238,71 @@ test("all five dictionaries supply the same labels and handle regional language 
     assert.ok(Object.values(labels[language]).every(text => text.trim()));
   }
 });
+
+test("origin filter preserves selections and details explain the match without exposing markers", async t => {
+  const page = await open(t, 360);
+  await page.evaluate(async () => {
+    await import("/house/components/device-modal.js?v=fixture");
+    picker.devices = [
+      { name: "Lamp", device_id: "one", category: "light", enabled: false, loop_status: "confirmed",
+        loop_reason: "external_id", is_own_loop: true, bridge_source_entity_id: "light.source",
+        gateway_fields: { partner_meta: true, ha_serial_number: false, external_id: true } },
+      { name: "Match", device_id: "two", category: "light", enabled: true, loop_status: "possible", loop_reason: "product" },
+      { name: "Local", device_id: "three", category: "light", enabled: true },
+    ];
+  });
+  const rows = page.locator("tr.row-clickable");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 3);
+  assert.match(await rows.first().innerText(), /From this HA/);
+  assert.match(await rows.nth(1).innerText(), /Possible loop/);
+  const filter = page.getByRole("button", { name: /Loops and matches/ });
+  await filter.click();
+  assert.equal(await rows.count(), 2);
+  assert.equal(await filter.getAttribute("aria-pressed"), "true");
+  await filter.click();
+  await page.evaluate(() => { picker._filter = "light.source"; });
+  assert.equal(await rows.count(), 1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.evaluate(() => {
+    const modal = document.createElement("sberstack-house-device-modal");
+    modal.hass = { ...picker.hass, async callWS(request) {
+      if (request.type === "sberhome/device_detail") return { ...picker.devices[0], raw_payload: {
+        device_info: { manufacturer: "Vendor", model: "M1" }, partner_meta: { private: "private-marker" },
+      } };
+      return picker.hass.callWS(request);
+    } };
+    modal.deviceId = "one";
+    document.body.append(modal);
+  });
+  const dialog = page.locator("sberstack-house-device-modal");
+  await dialog.getByText("Details", { exact: true }).click();
+  const info = await dialog.locator(".info-table").innerText();
+  assert.match(info, /light.source/);
+  assert.match(info, /external_id/);
+  assert.match(info, /partner_meta/);
+  assert.doesNotMatch(info, /private-marker/);
+  assert.deepEqual(await page.evaluate(() => picker.devices.map(d => d.enabled)), [false, true, true]);
+  assert.deepEqual(await page.evaluate(() => calls), []);
+});
+
+test("VHub identifies the bridge even when two lamps share a model and name", async t => {
+  const page = await open(t, 360);
+  await page.evaluate(() => {
+    const base = { category: "light", is_own_loop: true, loop_status: "confirmed", enabled: false };
+    picker.devices = [
+      { ...base, device_id: "one", name: "Desk", loop_reason: "vhub_name", bridge_source_entity_id: "light.desk" },
+      { ...base, device_id: "two", name: "Wall", loop_reason: "vhub_group", bridge_source_entity_id: null },
+      { ...base, device_id: "three", name: "Wall", loop_reason: "vhub_group", bridge_source_entity_id: null },
+      { name: "Local", device_id: "four", category: "light" },
+    ];
+  });
+  const rows = page.locator("tr.row-clickable");
+  await rows.first().waitFor();
+  assert.match(await rows.first().locator(".origin").getAttribute("title"), /VHub.*light.desk/);
+  assert.match(await rows.nth(1).innerText(), /From this HA/);
+  assert.match(await rows.nth(1).innerText(), /Entity unclear/);
+  await page.evaluate(() => { picker._filter = "vhub"; });
+  assert.equal(await rows.count(), 3);
+  assert.deepEqual(await page.evaluate(() => calls), []);
+});

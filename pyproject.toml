@@ -3,7 +3,7 @@ dev = [
     "pytest-homeassistant-custom-component==0.13.375",
     "habluetooth<10",  # The test plugin patches habluetooth.util.recover_adapter.
     "home-assistant-frontend==20260930.5",
-    "ruff==0.16.1",
+    "ruff==0.17.8",
 ]
 
 [tool.pytest.ini_options]

@@ -19,6 +19,9 @@ async function gate(t, { admin = true, screen = 'bridge', width = 360, path = '/
       await import('/custom_components/sberstack_ui/www/gate/index.js?v=1');
       window.calls = [];
       window.log = [];
+      window.repairs = [];
+      window.paused = [];
+      window.removed = false;
       window.active = new Set();
       const bridge = document.createElement('sberstack-gate');
       bridge.hass = {
@@ -39,7 +42,7 @@ async function gate(t, { admin = true, screen = 'bridge', width = 360, path = '/
           switch (command) {
             case 'devices':
               return {
-                devices: [
+                devices: window.removed || window.paused.some((p) => p.entity_id === "switch.desk") ? [] : [
                   {
                     entity_id: 'switch.desk',
                     name: 'Лампа',
@@ -55,10 +58,33 @@ async function gate(t, { admin = true, screen = 'bridge', width = 360, path = '/
             case 'status':
               return {
                 version: '2.0.0',
+                ...(window.issues && {
+                  export_issues: window.issues, configured_count: 1 + window.issues.filter((i) => i.kind === 'missing_entity').length,
+                  entities_count: 1, paused_entities: window.paused,
+                  active_count: 1 + window.issues.filter((i) => i.kind === 'missing_entity').length
+                    - Number(window.paused.some((p) => p.entity_id === 'switch.desk')),
+                }),
                 phase: 'disconnected',
                 connected: false,
                 connection_error: { kind: 'certificate' },
               };
+            case 'set_publication':
+              window.repairs.push(req);
+              window.paused = req.enabled ? [] : [{
+                ...(req.expected_issue || { name: 'Лампа', links: {}, entity_id: req.entity_id }),
+                kind: 'paused', absent: !!req.expected_issue, missing_roles: [],
+              }];
+              window.issues = window.issues.filter((item) => item.entity_id !== req.entity_id);
+              return {};
+            case 'set_entity_links':
+            case 'remove_entities':
+              if (req.entity_ids?.includes('switch.desk')) window.removed = true;
+              if (req.expected_issue) {
+                window.repairs.push(req);
+                window.issues = window.issues.filter((i) => i.entity_id !== req.expected_issue.entity_id);
+                if (window.staleIssue) throw { code: 'stale_export' };
+              }
+              return {};
             case 'get_settings':
               return {
                 settings: { config_settle_delay: 7 },
@@ -100,6 +126,132 @@ async function gate(t, { admin = true, screen = 'bridge', width = 360, path = '/
 const tab = (page, name) => page.getByRole('tab', { name, exact: true });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const calls = (page) => page.evaluate(() => calls.slice());
+
+const missingLight = {
+  kind: 'missing_entity', entity_id: 'light.gone', name: 'Подсветка', room: 'Коридор',
+  links: { temperature: 'sensor.a_very_long_old_thermometer_device_temperature' }, last: false, missing_roles: ['temperature'],
+};
+const missingLink = {
+  kind: 'missing_link', entity_id: 'switch.desk', name: 'Лампа', room: '', role: 'battery',
+  linked_id: 'sensor.old_battery', links: { battery: 'sensor.old_battery', temperature: 'sensor.live' },
+};
+
+async function showIssues(page, issues) {
+  await page.locator('sberstack-gate-view').evaluate(async (view, issues) => {
+    window.issues = issues;
+    await view._fetchAll();
+  }, issues);
+}
+
+test('Пропавшие записи видны на телефоне, отмена и точечное исключение сохраняют остальные связи', async (t) => {
+  const page = await gate(t, { width: 320 });
+  await page.getByText('Лампа', { exact: true }).waitFor();
+  const panel = page.locator('details.export-issues');
+  assert.equal(await panel.count(), 0);
+  await showIssues(page, [missingLight, missingLink]);
+  const summary = panel.locator('summary');
+  await summary.getByText(/Отправка списка устройств приостановлена/).waitFor();
+  await summary.getByText(/Выбрано 2 · Загружено 1/).waitFor();
+  await summary.click();
+  const content = await panel.innerText();
+  for (const text of ['Коридор', 'Подсветка', 'light.gone', 'Температура', missingLight.links.temperature,
+    'Батарея', 'sensor.old_battery', 'switch.desk']) assert.ok(content.includes(text), text);
+  assert.match(await panel.locator('.issue-row').nth(1).innerText(), /Не найден датчик/);
+  assert.equal(await panel.evaluate((p) => p.scrollWidth <= p.clientWidth), true);
+  await button(page, 'Убрать из экспорта').click();
+  const dialog = page.getByRole('dialog');
+  assert.match(await dialog.innerText(), /light.gone/);
+  assert.match(await dialog.innerText(), /связ/);
+  await button(page, 'Отмена').click();
+  assert.deepEqual(await page.evaluate(() => repairs), []);
+  await button(page, 'Убрать из экспорта').click();
+  await button(page, 'Подтвердить').click();
+  await panel.getByText(/Отправка списка устройств приостановлена/).waitFor({ state: 'detached' });
+  await button(page, 'Отвязать датчик').click();
+  assert.match(await dialog.innerText(), /sensor.old_battery/);
+  await button(page, 'Подтвердить').click();
+  await panel.waitFor({ state: 'detached' });
+  assert.deepEqual(await page.evaluate(() => repairs), [
+    { type: 'sber_mqtt_bridge/remove_entities', entity_ids: ['light.gone'], expected_issue: missingLight },
+    { type: 'sber_mqtt_bridge/set_entity_links', entity_id: 'switch.desk',
+      links: { temperature: 'sensor.live' }, expected_issue: missingLink },
+  ]);
+});
+
+test('Пропавшие записи перепроверяются перед очисткой последнего устройства', async (t) => {
+  const page = await gate(t);
+  await showIssues(page, [{ ...missingLight, last: true }]);
+  await page.locator('details.export-issues summary').click();
+  await button(page, 'Убрать из экспорта').click();
+  assert.match(await page.getByRole('dialog').innerText(), /последн.*устройств/i);
+  await page.evaluate(() => { window.staleIssue = true; });
+  await button(page, 'Подтвердить').click();
+  await page.getByText(/Данные изменились/).waitFor();
+  assert.equal(await page.locator('details.export-issues').count(), 0);
+  assert.equal(await page.evaluate(() => repairs.length), 1);
+});
+
+test('Пропавшие записи не передают открытое подтверждение другому датчику', async (t) => {
+  const page = await gate(t);
+  await showIssues(page, [missingLink]);
+  await page.locator('details.export-issues summary').click();
+  await button(page, 'Отвязать датчик').click();
+  await showIssues(page, [{ ...missingLink, links: { battery: missingLink.linked_id } }]);
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => repairs), []);
+});
+
+test('Пауза и возобновление сохраняют устройство и требуют подтверждения', async (t) => {
+  const page = await gate(t, { width: 320 });
+  await showIssues(page, []);
+  const pause = button(page, 'Приостановить публикацию switch.desk');
+  await pause.click();
+  const dialog = page.getByRole('dialog');
+  assert.match(await dialog.innerText(), /последн.*устройств/i);
+  await button(page, 'Отмена').click();
+  assert.ok(!(await calls(page)).includes('set_publication'));
+  await pause.click();
+  await button(page, 'Подтвердить').click();
+  await page.locator('details.paused-exports summary').click();
+  await button(page, 'Возобновить публикацию').click();
+  await button(page, 'Подтвердить').click();
+  await pause.waitFor();
+  assert.deepEqual(await page.evaluate(() => repairs.map((r) => [r.entity_id, r.enabled, r.active_count])),
+    [['switch.desk', false, 1], ['switch.desk', true, 0]]);
+  assert.ok(!(await calls(page)).includes('remove_entities'));
+});
+
+test('Пауза пропавшей записи сохраняет её до возвращения сущности', async (t) => {
+  const page = await gate(t);
+  await showIssues(page, [missingLight]);
+  await page.locator('details.export-issues summary').click();
+  await button(page, 'Приостановить публикацию').click();
+  await button(page, 'Подтвердить').click();
+  await page.locator('details.paused-exports summary').click();
+  assert.equal(await button(page, 'Возобновить публикацию').isDisabled(), true);
+  assert.deepEqual(await page.evaluate(() => repairs[0]), {
+    type: 'sber_mqtt_bridge/set_publication', entity_id: 'light.gone',
+    enabled: false, active_count: 2, expected_issue: missingLight,
+  });
+  await button(page, 'Убрать из экспорта').click();
+  await button(page, 'Отмена').click();
+  assert.ok(!(await calls(page)).includes('remove_entities'));
+});
+
+test('Удаление из строки и по флажкам всегда спрашивает подтверждение, включая старый мост', async (t) => {
+  const page = await gate(t);
+  await button(page, 'Убрать: switch.desk').click();
+  assert.match(await page.getByRole('dialog').innerText(), /switch.desk/);
+  await button(page, 'Отмена').click();
+  await page.getByRole('checkbox', { name: 'Выбрать switch.desk' }).check();
+  await button(page, 'Удалить выбранные').click();
+  await button(page, 'Отмена').click();
+  assert.ok(!(await calls(page)).includes('remove_entities'));
+  await button(page, 'Убрать: switch.desk').click();
+  await button(page, 'Подтвердить').click();
+  await page.getByText('Лампа', { exact: true }).waitFor({ state: 'hidden' });
+  assert.equal((await calls(page)).filter((v) => v === 'remove_entities').length, 1);
+});
 
 test('Мост скрыт от обычного пользователя, запросов и подписок нет', async (t) => {
   const page = await gate(t, { admin: false, screen: 'diagnostics' });

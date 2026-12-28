@@ -240,6 +240,7 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
         label: {},
         target: {},
         requestKey: { attribute: false },
+        external: { type: Boolean },
         message: {},
         disabled: { type: Boolean },
       };
@@ -281,6 +282,12 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
         this.dialog?.close();
         super.disconnectedCallback();
       }
+      request() {
+        if (this.disabled || !this.target || this.dialog.open) return;
+        this.requested = this.target;
+        this.requestedKey = this.requestKey;
+        this.dialog.showModal();
+      }
       confirm() {
         if (
           !this.dialog.open ||
@@ -302,11 +309,8 @@ ${this.expanded ? text : lines.slice(0, 14).join('\n')}</pre>
         return html`<button
             type="button"
             ?disabled=${this.disabled || !this.target}
-            @click=${() => {
-              this.requested = this.target;
-              this.requestedKey = this.requestKey;
-              this.dialog.showModal();
-            }}
+            ?hidden=${this.external}
+            @click=${this.request}
           >
             ${this.label}
           </button>

@@ -181,7 +181,10 @@ test('no separate devices tab, compact player follows explicit output across nav
   );
   await navigate('/music');
   assert.equal(await p.getByLabel('Сущность').inputValue(), 'media_player.tv');
-  assert.deepEqual(await p.evaluate(() => calls.filter((c) => c.action !== 'discover')), []);
+  assert.deepEqual(
+    await p.evaluate(() => calls.filter((c) => c.action !== 'discover' && c.type !== 'zvuk/recovery')),
+    [],
+  );
   await p.evaluate(() => {
     panel.hass = { ...ha, user: { id: 'guest', is_admin: false } };
   });
@@ -201,9 +204,12 @@ test('catalogue and native queue reject actions after an output changes', async 
   await p.getByLabel('Сущность').selectOption('media_player.pair');
   await p.evaluate(() => window.resolveLink({ id: '42', type: 'track' }));
   await p.getByRole('tab', { name: 'Каталог' }).click();
-  assert.deepEqual(await p.evaluate(() => calls.filter((x) => x.action !== 'discover').map((x) => x.type)), [
-    'zvuk/music',
-  ]);
+  assert.deepEqual(
+    await p.evaluate(() =>
+      calls.filter((x) => x.action !== 'discover' && x.type !== 'zvuk/recovery').map((x) => x.type),
+    ),
+    ['zvuk/music'],
+  );
 });
 
 test('unbound player keeps the picker and permits an explicit new output if the old one drops', async (t) => {
@@ -265,7 +271,10 @@ test('only a verified device link combines native and SberCast routes, not a nam
   await p.getByLabel('Сущность').selectOption('media_player.local');
   await p.getByRole('tab', { name: 'Очередь' }).waitFor();
   assert.equal(await p.locator('a[href="/sberstack/devices"]').count(), 0);
-  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.action !== 'discover')), []);
+  assert.deepEqual(
+    await p.evaluate(() => calls.filter((m) => m.action !== 'discover' && m.type !== 'zvuk/recovery')),
+    [],
+  );
 });
 test('only an active Zvuk stream can move to another streaming device, after confirmation', async (t) => {
   const p = await boot(t, { sboom_ha: true, zvuk: true });
@@ -388,7 +397,10 @@ test('last output survives reload, missing HA states and capability changes with
     document.body.append(panel);
   });
   assert.equal(await pick.inputValue(), '');
-  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.action !== 'discover')), []);
+  assert.deepEqual(
+    await p.evaluate(() => calls.filter((m) => m.action !== 'discover' && m.type !== 'zvuk/recovery')),
+    [],
+  );
 });
 test('unbound player restores only the saved output, pinned player remains independent', async (t) => {
   const p = await boot(t);
@@ -416,7 +428,10 @@ test('unbound player restores only the saved output, pinned player remains indep
       .evaluate((d) => d.entity),
     'media_player.max',
   );
-  assert.deepEqual(await p.evaluate(() => calls.filter((m) => m.action !== 'discover')), []);
+  assert.deepEqual(
+    await p.evaluate(() => calls.filter((m) => m.action !== 'discover' && m.type !== 'zvuk/recovery')),
+    [],
+  );
 });
 
 test('return to search is scoped to the output, survives panel recreation and never starts playback', async (t) => {
@@ -514,6 +529,43 @@ test('seeded mix restores the actual served IDs, not a new random selection', as
   ]);
   assert.equal(await p.evaluate(() => calls.filter((m) => m.action === 'start').length), 1);
 });
+test('a SberBoom pair starts the selected chapter even when catalogue pt says podcast', async (t) => {
+  const p = await boot(t, { zvuk: true, sboom_ha: true });
+  await p.getByLabel('Сущность').selectOption('media_player.pair');
+  await p.evaluate(() => {
+    const fallback = ws;
+    ha.services.zvuk.play = {};
+    window.ws = (m) => {
+      if (m.action === 'spoken_search') return { books: [{ id: '50', type: 'book', title: 'Том I' }] };
+      if (m.action === 'book') return {
+        items: ['51', '52'].map((id, i) => ({
+          id, type: 'chapter', pt: 'podcast', title: 'Глава 1', position: i + 1, duration: 300 + i,
+        })),
+      };
+      if (m.type === 'sboom/state') return { stereo: { replace_track_id: '51' } };
+      if (m.type === 'sboom/play') throw { code: 'stereo_play_unconfirmed' };
+      return fallback(m);
+    };
+  });
+  await p.getByRole('tab', { name: 'Книги' }).click();
+  const input = p.locator('sberstack-library input').last();
+  await input.fill('Том');
+  await input.press('Enter');
+  await p.getByText('Том I', { exact: true }).click();
+  await p.getByText('Глава 1', { exact: true }).nth(1).click();
+  await p.waitForFunction(() => calls.some(m => m.type === 'sboom/play'));
+  const msg = await p.evaluate(() => calls.find(m => m.type === 'sboom/play'));
+  assert.equal(msg.kind, 'chapter');
+  assert.equal(msg.content_id, '52');
+  assert.equal(msg.pair_id, '504644658c6af35ed0548beb');
+  assert.equal(msg.replace_track_id, '51');
+  await p.getByText(/Стереопара не подтвердила/).waitFor();
+  await p.getByRole('button', { name: 'В автоматизацию · Глава 1' }).nth(1).click();
+  const editor = p.locator('sberstack-automation');
+  assert.equal(await editor.locator('#source').inputValue(), 'chapter');
+  assert.match(await editor.locator('pre').innerText(), /source: "chapter"[\s\S]*content_id: "52"/);
+  assert.match(await p.locator('sberstack-library button.item small').nth(1).innerText(), /№ 2 · 5:01/);
+});
 test('external book starts a chapter by type and returns to the book after switching tabs', async (t) => {
   const p = await boot(t);
   await p.getByLabel('Сущность').selectOption('media_player.max');
@@ -541,6 +593,7 @@ test('external book starts a chapter by type and returns to the book after switc
       player: 'media_player.max',
       kind: 'chapter',
       content_id: '51',
+      source: { kind: 'book', id: '50', title: 'Том I' },
       transcode: false,
     },
   ]);
@@ -610,6 +663,7 @@ test('Алиса продолжает с выбранной строки Изб�
     action: 'start',
     player: 'media_player.max',
     track_ids: ['41', '42', '43', '44'],
+    source: { kind: 'favorites', title: 'Избранное' },
     index: 1,
   });
 });

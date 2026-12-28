@@ -9,6 +9,7 @@ const { LitElement, html, css, define } = await import("../../ui.js" + new URL(i
 const { deviceControls, deviceStyles } = await import("../../section.js" + new URL(import.meta.url).search);
 const { deviceTable, deviceRow, tableStyles, rowStyles } = await import("../../device-table.js" + new URL(import.meta.url).search);
 const { tr } = await import("../../card-config.js" + new URL(import.meta.url).search);
+const { originLabel, originReason } = await import("./device-origin.js" + new URL(import.meta.url).search);
 const { panelBase } = await import("../panel-ui.js" + new URL(import.meta.url).search);
 
 const { Localized, speakerLabel } = await import(`../i18n/index.js${new URL(import.meta.url).search}`);
@@ -67,6 +68,7 @@ class SberHomeDevicePicker extends Localized(LitElement) {
       hass: { type: Object },
       devices: { type: Array }, waiting: { type: Boolean }, loading: { type: Boolean },
       _filter: { type: String },
+      _loopsOnly: { state: true },
       _categoryFilter: { type: String },
       _sort: { state: true }, _ascending: { state: true },
     };
@@ -97,7 +99,7 @@ class SberHomeDevicePicker extends Localized(LitElement) {
   }
 
   _filtered() {
-    let list = this.devices;
+    let list = this._loopsOnly ? this.devices.filter(d => originLabel(this.hass, d)) : this.devices;
     if (this._categoryFilter) {
       list = list.filter((d) => d.category === this._categoryFilter);
     }
@@ -106,6 +108,9 @@ class SberHomeDevicePicker extends Localized(LitElement) {
       list = list.filter(
         (d) =>
           (d.name || "").toLowerCase().includes(f) ||
+          (d.bridge_source_entity_id || "").toLowerCase().includes(f) ||
+          originLabel(this.hass, d).toLowerCase().includes(f) ||
+          originReason(this.hass, d).toLowerCase().includes(f) ||
           (d.device_id || "").toLowerCase().includes(f) ||
           (this._categoryName(d.category) || "").toLowerCase().includes(f) ||
           (this._deviceName(d) || "").toLowerCase().includes(f) ||
@@ -127,6 +132,31 @@ class SberHomeDevicePicker extends Localized(LitElement) {
       tr.row-clickable { cursor: pointer; }
       .open-settings { min-height: 36px; padding: 6px 12px; }
       @container devices (max-width: 960px) { .open-settings { min-height: 44px; } }
+      @container devices (min-width: 961px) {
+        .list-actions:has(.loop-filter) {
+          grid-template-columns: minmax(0, 1fr) max-content max-content;
+        }
+      }
+      .loop-filter[aria-pressed="true"] {
+        background: var(--primary-color);
+        color: var(--text-primary-color, white);
+      }
+      .origin {
+        margin-top: 4px;
+        padding-inline: 4px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .unclear {
+        margin-top: 3px;
+        font-size: 12px;
+        color: var(--secondary-text-color);
+        white-space: normal;
+      }
+      .origin.verified {
+        color: var(--primary-text-color);
+        background: color-mix(in srgb, var(--warning-color, orange) 22%, transparent);
+      }
       .device-icon {
         width: 36px;
         height: 36px;
@@ -162,6 +192,7 @@ class SberHomeDevicePicker extends Localized(LitElement) {
     const list = this._filtered();
     const enabledCount = this.devices.filter((d) => d.enabled).length;
     const categories = this._uniqueCategories();
+    const matches = this.devices.filter(d => originLabel(this.hass, d)).length;
     return html`
       ${deviceControls({
         metrics: [
@@ -174,7 +205,12 @@ class SberHomeDevicePicker extends Localized(LitElement) {
         category: this._categoryFilter, categories: categories.map(id => [id, this._categoryName(id)]),
         all: this.t("picker.categories"), onCategory: value => { this._categoryFilter = value; },
         visible: list.length, total: this.devices.length, waiting: this.waiting,
-        actions: html`<sberstack-house-device-tools .hass=${this.hass} .source=${this.devices}
+        actions: html`${matches || this._loopsOnly ? html`
+          <button type="button" class="loop-filter" aria-pressed=${String(!!this._loopsOnly)}
+            @click=${() => { this._loopsOnly = !this._loopsOnly; }}>
+            ${tr(this.hass, "Петли и совпадения", "Loops and matches")} · ${matches}
+          </button>` : ""}
+          <sberstack-house-device-tools .hass=${this.hass} .source=${this.devices}
           .devices=${list}></sberstack-house-device-tools>`,
       })}
       ${this.waiting ? this.loading ? html`<sberstack-state kind="busy" .message=${this.t("status.loading")}></sberstack-state>` : ""
@@ -208,7 +244,14 @@ class SberHomeDevicePicker extends Localized(LitElement) {
                   state: [t.entities, d.entity_count ?? 0],
                   status: html`<span class=${"badge " + (!d.category ? "" : d.enabled ? "good" : "off")}>
                     ${!d.category ? t.unsupported : d.enabled ? this.t("status.connected") : t.disconnected}
-                  </span>`,
+                  </span>
+                  ${originLabel(this.hass, d) ? html`<div><span
+                    class=${"badge origin" + (d.loop_status === "confirmed" ? " verified" : "")}
+                    title=${[originReason(this.hass, d), d.bridge_source_entity_id].filter(Boolean).join(" · ")}
+                  >${originLabel(this.hass, d)}</span>
+                  ${d.loop_reason === "vhub_group" ? html`<div class="unclear">${tr(this.hass,
+                    "Несколько сущностей", "Entity unclear")}</div>` : ""}
+                  </div>` : ""}`,
                   actions: html`<button type="button" class="open-settings"
                     aria-label=${t.settings + " · " + this._deviceName(d)}>${t.settings}</button>`,
                 })}

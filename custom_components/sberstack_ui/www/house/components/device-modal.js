@@ -9,6 +9,8 @@
  */
 
 const { LitElement, html, css, define } = await import("../../ui.js" + new URL(import.meta.url).search);
+const { tr } = await import("../../card-config.js" + new URL(import.meta.url).search);
+const { originLabel, originReason } = await import("./device-origin.js" + new URL(import.meta.url).search);
 const { panelBase, tabList } = await import("../panel-ui.js" + new URL(import.meta.url).search);
 
 // Настройки колонки (таб «🔊 Звук») — грузим с тем же cache-buster `?v=`.
@@ -470,6 +472,9 @@ class SberHomeDeviceModal extends Localized(LitElement) {
   _renderInfo(raw) {
     const info = raw.device_info || {};
     const owner = raw.owner_info || {};
+    const device = { ...this._deviceSummary, ...this._detail };
+    const profile = device.discovery;
+    const present = value => value ? tr(this.hass, "есть", "present") : tr(this.hass, "нет", "absent");
     const rows = [
       ["Имя", raw.name?.name || this._detail.name],
       ["Категория", this._detail.category === "sber_stereo_pair" ? this.t("stereo.title") : this._detail.category],
@@ -477,8 +482,19 @@ class SberHomeDeviceModal extends Localized(LitElement) {
       ["Группы", (this._deviceSummary?.groups || []).map((g) => g.name).join(", ")],
       ["Тип устройства", raw.device_type_name],
       ["image_set_type", raw.image_set_type],
-      ["Производитель", info.manufacturer],
-      ["Модель", info.model || info.product_id],
+      [tr(this.hass, "Источник", "Origin"), originLabel(this.hass, device)],
+      [tr(this.hass, "Признак", "Evidence"), originReason(this.hass, device)],
+      [tr(this.hass, "Сущность HA", "HA entity"), device.loop_reason === "vhub_group"
+        ? tr(this.hass, "Несколько кандидатов", "Several candidates") : device.bridge_source_entity_id],
+      [tr(this.hass, "Поля Gateway", "Gateway fields"), device.gateway_fields &&
+        ["external_id", "partner_meta", "ha_serial_number"]
+          .map(k => k + " · " + present(device.gateway_fields[k])).join(", ")],
+      ["Производитель", device.manufacturer || info.manufacturer],
+      ["Модель", device.model || info.model?.model || info.model],
+      [tr(this.hass, "Название модели", "Product name"), profile?.display_model !== device.model ? profile?.display_model : ""],
+      [tr(this.hass, "Признаки модели", "Detection fields"), profile?.sources?.join(", ")],
+      [tr(this.hass, "Атрибуты / команды", "Attributes / commands"), profile && [profile.attributes, profile.commands].join(" / ")],
+      [tr(this.hass, "Без синхронизации", "Not synchronized"), profile?.uninitialized],
       ["Описание", info.description],
       ["HW версия", info.hw_version || raw.hw_version],
       ["SW версия", info.sw_version || raw.sw_version],
@@ -494,7 +510,7 @@ class SberHomeDeviceModal extends Localized(LitElement) {
     return html`
       <table class="info-table">
         ${rows.map(
-          ([k]) => html`<tr><th>${k}</th><td>${v}</td></tr>`
+          ([k, v]) => html`<tr><th>${k}</th><td>${v}</td></tr>`
         )}
       </table>
     `;
@@ -676,6 +692,11 @@ class SberHomeDeviceModal extends Localized(LitElement) {
         font-weight: 600;
         font-size: 12px;
         text-transform: uppercase;
+      }
+      .origin-hint {
+        font-size: 13px;
+        margin-block: 4px;
+        overflow-wrap: anywhere;
       }
       table.attr-table tr:last-child td {
         border-bottom: none;
@@ -979,10 +1000,10 @@ class SberHomeDeviceModal extends Localized(LitElement) {
     const raw = this._detail.raw_payload || {};
     const photo = ["photo", "cards_3d_on", "launcher_extra_large_on", "list_on", "launcher_small_box_on"]
       .find(key => raw.images?.[key]);
-    const model =
-      raw.device_info?.model ||
-      raw.device_info?.product_id ||
-      this._detail.model;
+    const model = this._detail.discovery?.display_model || this._detail.model ||
+      raw.device_info?.model?.model || raw.device_info?.model;
+    const origin = { ...this._deviceSummary, ...this._detail };
+    const label = originLabel(this.hass, origin);
     const categories = (raw.full_categories || [])
       .map((c) => c.name)
       .filter(Boolean)
@@ -1015,6 +1036,11 @@ class SberHomeDeviceModal extends Localized(LitElement) {
               : ""}
             <div class="title">
               <h2>${raw.name?.name || this._detail.name}</h2>
+              ${label ? html`<div class="origin-hint">
+                ${[label, origin.bridge_source_entity_id].filter(Boolean).join(" · ")}
+                ${origin.loop_status === "confirmed" ? html`<div>${tr(this.hass,
+                  "Повторный импорт может создать дубликат.", "Importing again may create a duplicate.")}</div>` : ""}
+              </div>` : ""}
               <div class="subtitle">
                 ${[model, categories, raw.sw_version && `v${raw.sw_version}`]
                   .filter(Boolean)
