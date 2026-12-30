@@ -19,7 +19,7 @@ export function sections({ admin, modules = {} }) {
   if (admin === true && modules.sber_mqtt_bridge === true) ids.push('bridge');
   if (
     admin &&
-    ((modules.homeChecks ?? modules.sberhome) || (modules.bridgeChecks ?? modules.sber_mqtt_bridge) || modules.zvukChecks)
+    (modules.sboom_ha || (modules.homeChecks ?? modules.sberhome) || (modules.bridgeChecks ?? modules.sber_mqtt_bridge) || modules.zvukChecks)
   )
     ids.push('diagnostics');
   return ids;
