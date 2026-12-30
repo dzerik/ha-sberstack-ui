@@ -6,6 +6,7 @@ const providers = {
   home: ['house', 'sberstack-house', 'sberhome'],
   bridge: ['gate', 'sberstack-gate', 'sber_mqtt_bridge'],
   zvuk: ['zvuk-debug', 'sberstack-zvuk-debug', 'zvuk'],
+  system: ['system', 'sberstack-system', null],
 };
 define(
   'sberstack-workspace',
@@ -49,11 +50,13 @@ define(
       this.items = Object.keys(providers)
         .filter(
           (id) =>
-            this.modules?.[id + 'Checks'] ?? (id !== 'zvuk' && this.modules?.[providers[id][2]]),
+            id === 'system' ||
+            (this.modules?.[id + 'Checks'] ?? (id !== 'zvuk' && this.modules?.[providers[id][2]])),
         )
         .map((id) => ({
           id,
-          label: id === 'zvuk' ? 'Zvuk' : sectionName(this.hass, id),
+          label: id === 'system' ? tr(this.hass, 'Система', 'System')
+            : id === 'zvuk' ? 'Zvuk' : sectionName(this.hass, id),
         }));
       const current = this.chosen ?? parts[1];
       this.source = checks
@@ -65,7 +68,7 @@ define(
       if (
         !user?.is_admin ||
         !providers[id] ||
-        !this.modules?.[providers[id][2]]
+        (id !== 'system' && !this.modules?.[providers[id][2]])
       ) {
         this.identity = null;
         this.content = null;

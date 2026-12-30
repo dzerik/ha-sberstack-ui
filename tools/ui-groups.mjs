@@ -5,6 +5,13 @@ function group(strategy, title, target, rule, tags) {
 export const groups = [
   group(
     'domain',
+    'Версии и состояние стереопар',
+    'sberstack-system',
+    'Доступно администратору. В отчёт входят только версии и обезличенные признаки связи.',
+    'sberstack-system',
+  ),
+  group(
+    'domain',
     'Диагностика Zvuk',
     'sberstack-zvuk-debug',
     'Журнал и отладчик запросов доступны администратору. JSON проходит очистку на сервере.',

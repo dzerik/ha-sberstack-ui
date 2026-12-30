@@ -11,6 +11,7 @@ await Promise.all([import(`./sber-entity-row.js${_q}`), import(`./sber-detail-di
 const { LitElement, html, css, base, controls, define } = await import(`../../ui.js${_q}`);
 const { deviceControls, deviceStyles } = await import(`../../section.js${_q}`);
 const { deviceTable, tableStyles } = await import(`../../device-table.js${_q}`);
+const { fetchInventory, inventoryStatus, inventoryControls } = await import(`../inventory.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
 
 /** How many times the static category registry is re-fetched after an error. */
@@ -23,6 +24,8 @@ class SberDeviceTable extends LitElement {
       devices: { type: Array },
       canPause: { type: Boolean },
       devicesExtra: { type: Object },
+      _inventory: { state: true }, _checking: { state: true },
+      _onlyMissing: { state: true }, _home: { state: true },
       _filter: { type: String },
       _categoryFilter: { state: true },
       waiting: { type: Boolean }, failed: { type: Boolean },
@@ -47,7 +50,49 @@ class SberDeviceTable extends LitElement {
     this._categoryAttempts = 0;
   }
 
+  disconnectedCallback() {
+    this._clearInventory();
+    super.disconnectedCallback();
+  }
+
+  _clearInventory() {
+    clearTimeout(this._inventoryTimer);
+    this._inventory = null;
+    this._onlyMissing = false;
+    this._home = '';
+    this._checking = null;
+  }
+
+  async _checkInventory() {
+    if (!this.hass?.user?.is_admin || this._checking) return;
+    const token = (this._checking = {});
+    const data = await fetchInventory(this.hass);
+    if (!this.isConnected || this._checking !== token || !this.hass?.user?.is_admin) return;
+    clearTimeout(this._inventoryTimer);
+    this._checking = null;
+    this._onlyMissing = false;
+    this._selected = new Set();
+    if (data.homes && !data.homes.some(h => h.id === this._home)) this._home = data.homes[0].id;
+    this._inventory = data;
+    if (!data.reason) {
+      this._inventoryTimer = setTimeout(() => {
+        this._onlyMissing = false;
+        this._selected = new Set();
+        this._inventory = { reason: 'stale', checked_at: data.checked_at };
+      }, Math.max(0, data.expires - Date.now()));
+    }
+  }
+
+  _inventoryStatus(device) {
+    return inventoryStatus(this._inventory, this._home, device.entity_id);
+  }
+
   willUpdate(changed) {
+    if (changed.has('hass')) {
+      const old = changed.get('hass');
+      if (!this.hass?.user?.is_admin || old?.user?.id !== this.hass.user.id ||
+          old?.connection !== this.hass.connection) this._clearInventory();
+    }
     if (changed.has('devices') && this._selected.size) {
       const current = new Set(this.devices.map((d) => d.entity_id));
       this._selected = new Set([...this._selected].filter((id) => current.has(id)));
@@ -97,6 +142,11 @@ class SberDeviceTable extends LitElement {
       base,
       controls, deviceStyles, tableStyles,
       css`
+        .inventory { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+          margin: 0 0 12px; font-size: 13px; overflow-wrap: anywhere; }
+        .inventory label { max-width: 100%; }
+        .inventory select { margin-inline-start: 4px; max-width: 95%; }
+        .inventory small, .inventory span { color: var(--_secondary); font-size: 12px; }
         .unack-list { margin-bottom: 8px; font-size: 13px; color: var(--_secondary); }
         .bulk-bar {
           display: flex;
@@ -130,6 +180,9 @@ class SberDeviceTable extends LitElement {
       ? this.devices.filter(d => d.sber_category === this._categoryFilter)
       : [...this.devices];
 
+    if (this._onlyMissing) {
+      list = list.filter(d => d.acknowledged === true && this._inventoryStatus(d) === 'missing');
+    }
     if (this._filter) {
       const q = this._filter.toLowerCase();
       list = list.filter(
@@ -260,7 +313,13 @@ class SberDeviceTable extends LitElement {
         search: label("search"), query: this._filter, onQuery: value => { this._filter = value; },
         category: this._categoryFilter, categories: categories.map(id => [id, id]),
         all: label("categories"), onCategory: value => { this._categoryFilter = value; },
-        visible: filtered.length, total: this.devices.length, waiting: this.waiting, actions: html`<slot></slot>`,
+        visible: filtered.length, total: this.devices.length, waiting: this.waiting, actions: html`<slot @toolbar-inventory=${this._checkInventory}></slot>`,
+      })}
+      ${inventoryControls({
+        hass: this.hass, data: this._inventory, home: this._home, busy: this._checking,
+        onlyMissing: this._onlyMissing, onCheck: this._checkInventory,
+        onHome: id => { this._home = id; this._selected = new Set(); },
+        onFilter: value => { this._onlyMissing = value; this._selected = new Set(); },
       })}
         ${
           (extra.never_confirmed?.length ?? 0) > 0
@@ -302,6 +361,7 @@ class SberDeviceTable extends LitElement {
                           <sberstack-gate-entity-row
                             .hass=${this.hass}
                             .device=${d}
+                            .inventoryStatus=${this._inventoryStatus(d)}
                             .canPause=${this.canPause}
                             .categories=${this._categories}
                             .selected=${this._selected.has(d.entity_id)}

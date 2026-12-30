@@ -8,6 +8,7 @@
 const _q = new URL(import.meta.url).search;
 const { LitElement, html, css, base, controls, define, icon } = await import(`../../ui.js${_q}`);
 const { rowStyles, deviceRow } = await import(`../../device-table.js${_q}`);
+const { rowReport } = await import(`../inventory.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
 const { ensureFeatureLabels, featureTitle } = await import(`../feature-labels.js${_q}`);
 
@@ -17,6 +18,7 @@ class SberEntityRow extends LitElement {
       /** Home Assistant object — carries `localize` for the panel strings. */
       hass: { type: Object },
       device: { type: Object },
+      inventoryStatus: { type: String },
       canPause: { type: Boolean },
       selected: { type: Boolean, reflect: true },
       categories: { type: Array },
@@ -64,6 +66,8 @@ class SberEntityRow extends LitElement {
         }
         .feature-tag {font-size:11px}
         .export-source {color:var(--_secondary);font-size:12px}
+        .cell-details .export-source {line-height: 1.25}
+        [data-inventory="missing"] { color: var(--warning-color, #b85c00); }
         .name-link:focus-visible,
         .icon-btn:focus-visible,
         select:focus-visible,
@@ -285,6 +289,7 @@ class SberEntityRow extends LitElement {
             (f) => html`<span class="feature-tag" title="${featureTitle(f)}">${f}</span>`,
           )}
         </div>
+        ${rowReport(this.hass, d, this.inventoryStatus)}
       `],
       state: [t(this.hass, 'table.col_state'), d.state],
       status: html`

@@ -2,6 +2,7 @@
 const _q = new URL(import.meta.url).search;
 const { LitElement, html, css, base, controls, define, icon } = await import(`../../ui.js${_q}`);
 const { t } = await import(`../localize.js${_q}`);
+const { tr } = await import(`../../card-config.js${_q}`);
 const { actionStyles } = await import(`../../section.js${_q}`);
 
 class SberToolbar extends LitElement {
@@ -120,6 +121,10 @@ class SberToolbar extends LitElement {
           ${this._bulkOpen ? html`
                 <div class="dropdown-menu">
                   ${this._secondary()}
+                  ${this.hass?.user?.is_admin ? html`
+                    <button @click=${() => { this._closeBulk(); this._dispatch('toolbar-inventory'); }}>
+                      ${tr(this.hass, 'Сверить с домом', 'Check home inventory')}
+                    </button>` : ''}
                   <button @click=${this._onAutoLink}>${t(this.hass, 'toolbar.auto_link')}</button>
                   <sberstack-confirm
                     .hass=${this.hass}
